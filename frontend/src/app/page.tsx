@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import Header from "@/components/Header";
 import InvestigationWorkspace from "@/components/InvestigationWorkspace";
 import LearnedTrustPanel from "@/components/LearnedTrustPanel";
+import LiveTraceCard from "@/components/LiveTraceCard";
 import SampleAlertsPanel from "@/components/SampleAlertsPanel";
 import SavedCasesPanel from "@/components/SavedCasesPanel";
 import type {
@@ -65,6 +66,8 @@ export default function Home() {
   const [isInvestigating, setIsInvestigating] = useState(false);
   const [runningFilename, setRunningFilename] = useState<string | null>(null);
   const [traceSteps, setTraceSteps] = useState<TraceStep[]>([]);
+  const [traceComplete, setTraceComplete] = useState(false);
+  const [traceExpanded, setTraceExpanded] = useState(true);
   const [isDeciding, setIsDeciding] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [savedCases, setSavedCases] = useState<SavedCase[]>([]);
@@ -272,6 +275,8 @@ export default function Home() {
     setResumedFromHandoff(false);
     setSelectedSavedThreadId(null);
     setTraceSteps([]);
+    setTraceComplete(false);
+    setTraceExpanded(true);
 
     try {
       const trimmedKey = apiKey.trim();
@@ -314,6 +319,10 @@ export default function Home() {
           return null;
         }
         if (parsed.event === "complete") {
+          // Keep the trace on screen, but auto-collapse the timeline so the
+          // four-tab workspace sits comfortably in view (Show Trace reopens it).
+          setTraceComplete(true);
+          setTraceExpanded(false);
           return parsed.data as InvestigationResult;
         }
         if (parsed.event === "error") {
@@ -365,7 +374,8 @@ export default function Home() {
     } finally {
       setIsInvestigating(false);
       setRunningFilename(null);
-      setTraceSteps([]);
+      // traceSteps intentionally survives: the completed trace card stays
+      // visible above the workspace until the next investigation starts.
     }
   }
 
@@ -436,6 +446,10 @@ export default function Home() {
       };
       setResult(loaded);
       setSelectedSavedThreadId(savedCase.thread_id);
+      // Saved cases carry no live trace data — clear any previous run's card.
+      setTraceSteps([]);
+      setTraceComplete(false);
+      setTraceExpanded(true);
       setResumedFromHandoff(loaded.needs_approval === true);
       setBackendStatus("online");
     } catch (error) {
@@ -492,15 +506,25 @@ export default function Home() {
             }}
           />
         </div>
-        <InvestigationWorkspace
-          result={result}
-          isInvestigating={isInvestigating}
-          isDeciding={isDeciding}
-          error={actionError}
-          traceSteps={traceSteps}
-          showHandoffBanner={resumedFromHandoff}
-          onDecision={submitDecision}
-        />
+        {/* Right column: persistent trace card above the 4-tab workspace. */}
+        <div className="min-w-0 space-y-5">
+          {isInvestigating || traceSteps.length > 0 ? (
+            <LiveTraceCard
+              steps={traceSteps}
+              isComplete={traceComplete}
+              isExpanded={traceExpanded}
+              onToggle={() => setTraceExpanded((value) => !value)}
+            />
+          ) : null}
+          <InvestigationWorkspace
+            result={result}
+            isInvestigating={isInvestigating}
+            isDeciding={isDeciding}
+            error={actionError}
+            showHandoffBanner={resumedFromHandoff}
+            onDecision={submitDecision}
+          />
+        </div>
       </main>
     </div>
   );

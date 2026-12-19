@@ -13,17 +13,13 @@ import type {
   InvestigationResult,
   KbReference,
   ProposedAction,
-  TraceStep,
 } from "@/lib/types";
-
-import LiveTraceCard from "@/components/LiveTraceCard";
 
 interface InvestigationWorkspaceProps {
   result: InvestigationResult | null;
   isInvestigating: boolean;
   isDeciding: boolean;
   error: string | null;
-  traceSteps?: TraceStep[];
   showHandoffBanner?: boolean;
   onDecision: (
     decision: HumanDecision,
@@ -601,7 +597,6 @@ export default function InvestigationWorkspace({
   isInvestigating,
   isDeciding,
   error,
-  traceSteps,
   showHandoffBanner = false,
   onDecision,
 }: InvestigationWorkspaceProps) {
@@ -638,7 +633,36 @@ export default function InvestigationWorkspace({
       ) : null}
 
       {isInvestigating ? (
-        <LiveTraceCard steps={traceSteps ?? []} />
+        /* The live trace card renders directly above this workspace. */
+        <div className="flex min-h-[420px] items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-8 text-center">
+          <div>
+            <svg
+              aria-hidden="true"
+              className="mx-auto h-10 w-10 animate-spin text-cyan-300"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                className="opacity-25"
+                strokeLinecap="round"
+                d="M12 3a9 9 0 019 9"
+              />
+              <path
+                strokeLinecap="round"
+                d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
+            </svg>
+            <h2 className="mt-5 text-lg font-semibold text-zinc-50">
+              Investigation in progress
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-zinc-400">
+              The live agent trace above streams each check as it runs. The
+              four-tab workspace fills in when the final report arrives.
+            </p>
+          </div>
+        </div>
       ) : !result ? (
         <div className="flex min-h-[420px] items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-8 text-center">
           <div>
