@@ -1,0 +1,569 @@
+{
+  "generated_at": "2026-12-18T20:49:17.113899Z",
+  "summary": {
+    "baseline": {
+      "repeated_work": 9,
+      "duplicate_ioc_lookups": 9,
+      "avg_latency_ms": 26.132,
+      "evidence_citation_support_pct": 0.0,
+      "citation_accuracy_pct": 0.0,
+      "false_positive_handled": false,
+      "vpn_hypothesis_adaptation": false
+    },
+    "cybermind_lite": {
+      "repeated_work": 0,
+      "duplicate_ioc_lookups": 0,
+      "avg_latency_ms": 18828.525,
+      "evidence_citation_support_pct": 100.0,
+      "citation_accuracy_pct": 100.0,
+      "false_positive_handled": true,
+      "vpn_hypothesis_adaptation": true
+    }
+  },
+  "per_alert": [
+    {
+      "filename": "ssh_brute_force.json",
+      "alert_id": "ALT-2026-SSH-001",
+      "baseline": {
+        "filename": "ssh_brute_force.json",
+        "latency_ms": 10.089,
+        "repeated_work": 2,
+        "duplicate_ioc_lookups": 2,
+        "total_ioc_lookups": 4,
+        "unique_iocs": [
+          "185.220.101.4",
+          "91.199.212.52"
+        ],
+        "checked_iocs": [
+          "185.220.101.4",
+          "185.220.101.4",
+          "185.220.101.4",
+          "91.199.212.52"
+        ],
+        "completed_checks": [],
+        "hypotheses": [],
+        "hypotheses_tracked": false,
+        "kb_references": [],
+        "historical_incidents": [],
+        "evidence_citation_support_pct": 0.0,
+        "citation_accuracy_pct": 0.0,
+        "valid_citations": 0,
+        "citation_count": 0,
+        "status": "NEEDS_REVIEW",
+        "false_positive_handled": false,
+        "vpn_hypothesis_adaptation": false,
+        "final_report": "Baseline summary: failed ssh login activity from 185.220.101.4 against prod-linux-01 involved 185.220.101.4, 91.199.212.52 and reached a maximum abuse score of 95. Review recommended."
+      },
+      "cybermind_lite": {
+        "filename": "ssh_brute_force.json",
+        "thread_id": "benchmark-ssh_brute_force-0080af6cb01d458eb10f25dc6b779c7b",
+        "latency_ms": 25149.32,
+        "repeated_work": 0,
+        "duplicate_ioc_lookups": 0,
+        "total_ioc_lookups": 2,
+        "unique_iocs": [
+          "185.220.101.4",
+          "91.199.212.52"
+        ],
+        "checked_iocs": [
+          "185.220.101.4",
+          "91.199.212.52"
+        ],
+        "new_iocs": [
+          "91.199.212.52"
+        ],
+        "completed_checks": [
+          "ip_ownership:185.220.101.4",
+          "ip_ownership:91.199.212.52"
+        ],
+        "open_questions": [],
+        "decision_history": [
+          {
+            "step": 1,
+            "agent": "Planner",
+            "reason": "Initial failed ssh login from 185.220.101.4 to prod-linux-01 is unexplained, so parallel log review and IP ownership/reputation checks are required.",
+            "next_action": "LogAgent and ThreatIntelAgent investigate 185.220.101.4."
+          },
+          {
+            "step": 2,
+            "agent": "Correlator",
+            "reason": "Evidence supports further investigation at confidence 0.60, but unchecked IOC(s) remain: 91.199.212.52.",
+            "next_action": "Planner to investigate unchecked IOCs."
+          },
+          {
+            "step": 3,
+            "agent": "Planner",
+            "reason": "Unchecked IOC 91.199.212.52 requires follow-up.",
+            "next_action": "Run follow-up tasks: T3 LogAgent, T4 ThreatIntelAgent."
+          },
+          {
+            "step": 4,
+            "agent": "Correlator",
+            "reason": "Evidence supports H1=supported at confidence 0.88.",
+            "next_action": "ResponseAgent to generate recommendations."
+          },
+          {
+            "step": 5,
+            "agent": "ResponseAgent",
+            "reason": "Confidence is 0.88 and malicious indicators are supported, so containment recommendations are prioritized.",
+            "next_action": "Reporter to draft the final report for human review."
+          },
+          {
+            "step": 6,
+            "agent": "Reporter",
+            "reason": "Drafted a cited report from 4 evidence item(s) for human review.",
+            "next_action": "Pause for analyst approval at human_approval."
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "H1",
+            "statement": "Possible unauthorized account compromise via credential attack",
+            "status": "supported",
+            "confidence": 0.88,
+            "supporting_evidence": [
+              "E3",
+              "E4",
+              "E9",
+              "E10"
+            ],
+            "weakening_evidence": []
+          }
+        ],
+        "hypotheses_tracked": true,
+        "kb_references": [
+          {
+            "id": "KB3",
+            "source": "t1110_brute_force.md",
+            "title": "MITRE T1110: SSH Brute Force",
+            "snippet": "MITRE T1110: SSH Brute Force Indicators - Many failed SSH password or publickey attempts from one source IP in a short window. - Repeated failures against the same account, especially `root` or a service account. - A successful login from the same unfamiliar s",
+            "score": 0.48346
+          },
+          {
+            "id": "KB4",
+            "source": "t1110_brute_force.md",
+            "title": "MITRE T1110: SSH Brute Force",
+            "snippet": "Correlate authentication logs with source reputation, successful-login records, and outbound network activity. Treat a successful login after many failures as high risk until the account owner confirms it. Check whether the source IP is already in `checked_ioc",
+            "score": 0.272527
+          }
+        ],
+        "historical_incidents": [
+          {
+            "id": "H4",
+            "title": "failed ssh login on prod-linux-01",
+            "outcome": "CLOSED_RESOLVED",
+            "resolving_check": "Isolate or tightly restrict prod-linux-01 pending forensic review.; Block 185.220.101.4, 91.199.212.52 at the perimeter and monitor for retries.",
+            "summary": "CyberMind Lite Incident Report - INV-ssh-brute-force-e4e0060b Executive Summary failed ssh login activity from 185.220.101.4 against prod-linux-01 produced high confidence (0.88) after correlating log and threat-intelligence evidence. Evidence & Citations - [E3] LogAgent (log): Logs show 45 failed login attempt(s) against prod-linux-01 involving 185.220.101.4; including one successful login. Newly observed IOC(s): 91.199.212.52. - [E9] LogAgent (log): including an outbound connection. - [E4] ThreatIntelAgent (threat_intel): 185.220.101.4 has an abuse score of 95 and is categorized as Tor exit node (malicious): Known Tor exit node associated with SSH brute-force activity. - [E10] ThreatIntelA"
+          }
+        ],
+        "evidence_citation_support_pct": 100.0,
+        "citation_accuracy_pct": 100.0,
+        "valid_citations": 7,
+        "citation_count": 7,
+        "status": "CLOSED_RESOLVED",
+        "confidence_score": 0.88,
+        "loop_count": 1,
+        "needs_approval_initial": true,
+        "auto_approved": true,
+        "human_decision": "APPROVED",
+        "false_positive_handled": false,
+        "vpn_hypothesis_adaptation": false,
+        "final_report": "CyberMind Lite Incident Report - INV-BENCH-5aa04eb1\n\nExecutive Summary\nfailed ssh login activity from 185.220.101.4 against prod-linux-01 produced high confidence (0.88) after correlating log and threat-intelligence evidence.\n\nEvidence & Citations\n- [E3] LogAgent (log): Logs show 45 failed login attempt(s) against prod-linux-01 involving 185.220.101.4; including one successful login. Newly observed IOC(s): 91.199.212.52.\n- [E9] LogAgent (log): including an outbound connection.\n- [E4] ThreatIntelAgent (threat_intel): 185.220.101.4 has an abuse score of 95 and is categorized as Tor exit node (malicious): Known Tor exit node associated with SSH brute-force activity.\n- [E10] ThreatIntelAgent (threat_intel): 91.199.212.52 has an abuse score of 88 and is categorized as C2 server (malicious): Known command-and-control server used for outbound communication.\n\nHypothesis Assessment\n- [H1] Possible unauthorized account compromise via credential attack (status: supported; confidence: 0.88); supporting: [E3], [E4], [E9], [E10]; weakening: none\n\nCompleted Checks\n- ip_ownership:185.220.101.4\n- ip_ownership:91.199.212.52\n\nRemaining Uncertainty\n- No remaining uncertainty was recorded.\n\nKnowledge & Historical Context\nKnowledge references:\n- [KB3] MITRE T1110: SSH Brute Force (t1110_brute_force.md): MITRE T1110: SSH Brute Force Indicators - Many failed SSH password or publickey attempts from one source IP in a short window. - Repeated failures against the same account, especially `root` or a service account. - A successful login from the same unfamiliar s\n- [KB4] MITRE T1110: SSH Brute Force (t1110_brute_force.md): Correlate authentication logs with source reputation, successful-login records, and outbound network activity. Treat a successful login after many failures as high risk until the account owner confirms it. Check whether the source IP is already in `checked_ioc\nHistorical incidents:\n- [H4] failed ssh login on prod-linux-01 (outcome: CLOSED_RESOLVED; resolving check: Isolate or tightly restrict prod-linux-01 pending forensic review.; Block 185.220.101.4, 91.199.212.52 at the perimeter and monitor for retries.): CyberMind Lite Incident Report - INV-ssh-brute-force-e4e0060b Executive Summary failed ssh login activity from 185.220.101.4 against prod-linux-01 produced high confidence (0.88) after correlating log and threat-intelligence evidence. Evidence & Citations - [E3] LogAgent (log): Logs show 45 failed login attempt(s) against prod-linux-01 involving 185.220.101.4; including one successful login. Newly observed IOC(s): 91.199.212.52. - [E9] LogAgent (log): including an outbound connection. - [E4] ThreatIntelAgent (threat_intel): 185.220.101.4 has an abuse score of 95 and is categorized as Tor exit node (malicious): Known Tor exit node associated with SSH brute-force activity. - [E10] ThreatIntelA\nHistorical cases guide the check but do not override current evidence.\n\nRisk Score\n0.88 (High)\n\nRecommended Actions\n1. Isolate or tightly restrict prod-linux-01 pending forensic review.\n2. Block 185.220.101.4, 91.199.212.52 at the perimeter and monitor for retries.\n3. Disable compromised credentials for root and rotate SSH keys and related secrets.\n4. Preserve host, authentication, network, and application logs for follow-up hunting."
+      }
+    },
+    {
+      "filename": "sqli_attempt.json",
+      "alert_id": "ALT-2026-SQLI-001",
+      "baseline": {
+        "filename": "sqli_attempt.json",
+        "latency_ms": 22.344,
+        "repeated_work": 2,
+        "duplicate_ioc_lookups": 2,
+        "total_ioc_lookups": 3,
+        "unique_iocs": [
+          "103.21.244.0"
+        ],
+        "checked_iocs": [
+          "103.21.244.0",
+          "103.21.244.0",
+          "103.21.244.0"
+        ],
+        "completed_checks": [],
+        "hypotheses": [],
+        "hypotheses_tracked": false,
+        "kb_references": [],
+        "historical_incidents": [],
+        "evidence_citation_support_pct": 0.0,
+        "citation_accuracy_pct": 0.0,
+        "valid_citations": 0,
+        "citation_count": 0,
+        "status": "NEEDS_REVIEW",
+        "false_positive_handled": false,
+        "vpn_hypothesis_adaptation": false,
+        "final_report": "Baseline summary: sql injection activity from 103.21.244.0 against web-app-01 involved 103.21.244.0 and reached a maximum abuse score of 72. Review recommended."
+      },
+      "cybermind_lite": {
+        "filename": "sqli_attempt.json",
+        "thread_id": "benchmark-sqli_attempt-69d47bbbe2a24da9a6171e60b2c5c656",
+        "latency_ms": 16652.907,
+        "repeated_work": 0,
+        "duplicate_ioc_lookups": 0,
+        "total_ioc_lookups": 1,
+        "unique_iocs": [
+          "103.21.244.0"
+        ],
+        "checked_iocs": [
+          "103.21.244.0"
+        ],
+        "new_iocs": [],
+        "completed_checks": [
+          "ip_ownership:103.21.244.0"
+        ],
+        "open_questions": [],
+        "decision_history": [
+          {
+            "step": 1,
+            "agent": "Planner",
+            "reason": "Initial sql injection from 103.21.244.0 to web-app-01 is unexplained, so parallel log review and IP ownership/reputation checks are required.",
+            "next_action": "LogAgent and ThreatIntelAgent investigate 103.21.244.0."
+          },
+          {
+            "step": 2,
+            "agent": "Correlator",
+            "reason": "Evidence supports H1=active at confidence 0.65.",
+            "next_action": "ResponseAgent to generate recommendations."
+          },
+          {
+            "step": 3,
+            "agent": "ResponseAgent",
+            "reason": "Confidence is 0.65; recommendations balance containment with evidence preservation.",
+            "next_action": "Reporter to draft the final report for human review."
+          },
+          {
+            "step": 4,
+            "agent": "Reporter",
+            "reason": "Drafted a cited report from 2 evidence item(s) for human review.",
+            "next_action": "Pause for analyst approval at human_approval."
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "H1",
+            "statement": "Possible successful SQL injection against the web application",
+            "status": "active",
+            "confidence": 0.65,
+            "supporting_evidence": [
+              "E3",
+              "E4"
+            ],
+            "weakening_evidence": []
+          }
+        ],
+        "hypotheses_tracked": true,
+        "kb_references": [
+          {
+            "id": "KB6",
+            "source": "t1190_sqli.md",
+            "title": "MITRE T1190: SQL Injection",
+            "snippet": "MITRE T1190: SQL Injection Indicators - HTTP requests containing SQL metacharacters, `OR '1'='1`, `UNION SELECT`, comments, or stacked-query fragments. - Scanner user agents such as sqlmap, repeated probing of search/detail parameters, and WAF 400 blocks. - Su",
+            "score": 0.343988
+          },
+          {
+            "id": "KB8",
+            "source": "t1190_sqli.md",
+            "title": "MITRE T1190: SQL Injection",
+            "snippet": "1. Block or rate-limit the scanner source at the edge or WAF. 2. Patch vulnerable request handling with parameterized queries or prepared statements. 3. Review WAF rules and logs for successful payloads and related paths. 4. Apply least-privilege database acco",
+            "score": 0.298285
+          }
+        ],
+        "historical_incidents": [
+          {
+            "id": "H5",
+            "title": "sql injection on web-app-01",
+            "outcome": "CLOSED_RESOLVED",
+            "resolving_check": "Isolate or tightly restrict web-app-01 pending forensic review.; Block 103.21.244.0 at the perimeter and monitor for retries.",
+            "summary": "CyberMind Lite Incident Report - INV-sqli-97af12df Executive Summary sql injection activity from 103.21.244.0 against web-app-01 produced moderate confidence (0.65) after correlating log and threat-intelligence evidence. Evidence & Citations - [E3] LogAgent (log): Matched 3 related log line(s) for 103.21.244.0 on web-app-01. - [E4] ThreatIntelAgent (threat_intel): 103.21.244.0 has an abuse score of 72 and is categorized as suspicious scanner (suspicious): Known web scanner associated with SQL injection probing. Hypothesis Assessment - [H1] Possible successful SQL injection against the web application (status: active; confidence: 0.65); supporting: [E3], [E4]; weakening: none Completed Checks"
+          }
+        ],
+        "evidence_citation_support_pct": 100.0,
+        "citation_accuracy_pct": 100.0,
+        "valid_citations": 5,
+        "citation_count": 5,
+        "status": "CLOSED_RESOLVED",
+        "confidence_score": 0.65,
+        "loop_count": 0,
+        "needs_approval_initial": true,
+        "auto_approved": true,
+        "human_decision": "APPROVED",
+        "false_positive_handled": false,
+        "vpn_hypothesis_adaptation": false,
+        "final_report": "CyberMind Lite Incident Report - INV-BENCH-0bc3f607\n\nExecutive Summary\nsql injection activity from 103.21.244.0 against web-app-01 produced moderate confidence (0.65) after correlating log and threat-intelligence evidence.\n\nEvidence & Citations\n- [E3] LogAgent (log): Matched 3 related log line(s) for 103.21.244.0 on web-app-01.\n- [E4] ThreatIntelAgent (threat_intel): 103.21.244.0 has an abuse score of 72 and is categorized as suspicious scanner (suspicious): Known web scanner associated with SQL injection probing.\n\nHypothesis Assessment\n- [H1] Possible successful SQL injection against the web application (status: active; confidence: 0.65); supporting: [E3], [E4]; weakening: none\n\nCompleted Checks\n- ip_ownership:103.21.244.0\n\nRemaining Uncertainty\n- No remaining uncertainty was recorded.\n\nKnowledge & Historical Context\nKnowledge references:\n- [KB6] MITRE T1190: SQL Injection (t1190_sqli.md): MITRE T1190: SQL Injection Indicators - HTTP requests containing SQL metacharacters, `OR '1'='1`, `UNION SELECT`, comments, or stacked-query fragments. - Scanner user agents such as sqlmap, repeated probing of search/detail parameters, and WAF 400 blocks. - Su\n- [KB8] MITRE T1190: SQL Injection (t1190_sqli.md): 1. Block or rate-limit the scanner source at the edge or WAF. 2. Patch vulnerable request handling with parameterized queries or prepared statements. 3. Review WAF rules and logs for successful payloads and related paths. 4. Apply least-privilege database acco\nHistorical incidents:\n- [H5] sql injection on web-app-01 (outcome: CLOSED_RESOLVED; resolving check: Isolate or tightly restrict web-app-01 pending forensic review.; Block 103.21.244.0 at the perimeter and monitor for retries.): CyberMind Lite Incident Report - INV-sqli-97af12df Executive Summary sql injection activity from 103.21.244.0 against web-app-01 produced moderate confidence (0.65) after correlating log and threat-intelligence evidence. Evidence & Citations - [E3] LogAgent (log): Matched 3 related log line(s) for 103.21.244.0 on web-app-01. - [E4] ThreatIntelAgent (threat_intel): 103.21.244.0 has an abuse score of 72 and is categorized as suspicious scanner (suspicious): Known web scanner associated with SQL injection probing. Hypothesis Assessment - [H1] Possible successful SQL injection against the web application (status: active; confidence: 0.65); supporting: [E3], [E4]; weakening: none Completed Checks\nHistorical cases guide the check but do not override current evidence.\n\nRisk Score\n0.65 (Moderate)\n\nRecommended Actions\n1. Isolate or tightly restrict web-app-01 pending forensic review.\n2. Block 103.21.244.0 at the perimeter and monitor for retries.\n3. Patch the vulnerable request handling, enforce parameterized queries, and review WAF rules.\n4. Preserve host, authentication, network, and application logs for follow-up hunting."
+      }
+    },
+    {
+      "filename": "false_positive.json",
+      "alert_id": "ALT-2026-ADMIN-001",
+      "baseline": {
+        "filename": "false_positive.json",
+        "latency_ms": 35.814,
+        "repeated_work": 3,
+        "duplicate_ioc_lookups": 3,
+        "total_ioc_lookups": 4,
+        "unique_iocs": [
+          "10.0.0.15"
+        ],
+        "checked_iocs": [
+          "10.0.0.15",
+          "10.0.0.15",
+          "10.0.0.15",
+          "10.0.0.15"
+        ],
+        "completed_checks": [],
+        "hypotheses": [],
+        "hypotheses_tracked": false,
+        "kb_references": [],
+        "historical_incidents": [],
+        "evidence_citation_support_pct": 0.0,
+        "citation_accuracy_pct": 0.0,
+        "valid_citations": 0,
+        "citation_count": 0,
+        "status": "NEEDS_REVIEW",
+        "false_positive_handled": false,
+        "vpn_hypothesis_adaptation": false,
+        "final_report": "Baseline summary: failed ssh login activity from 10.0.0.15 against db-backup-01 involved 10.0.0.15 and reached a maximum abuse score of 0. Review recommended."
+      },
+      "cybermind_lite": {
+        "filename": "false_positive.json",
+        "thread_id": "benchmark-false_positive-b4f3f23336b649aab685ec418e486bd4",
+        "latency_ms": 8417.96,
+        "repeated_work": 0,
+        "duplicate_ioc_lookups": 0,
+        "total_ioc_lookups": 1,
+        "unique_iocs": [
+          "10.0.0.15"
+        ],
+        "checked_iocs": [
+          "10.0.0.15"
+        ],
+        "new_iocs": [],
+        "completed_checks": [
+          "ip_ownership:10.0.0.15"
+        ],
+        "open_questions": [],
+        "decision_history": [
+          {
+            "step": 1,
+            "agent": "Planner",
+            "reason": "Initial failed ssh login from 10.0.0.15 to db-backup-01 is unexplained, so parallel log review and IP ownership/reputation checks are required.",
+            "next_action": "LogAgent and ThreatIntelAgent investigate 10.0.0.15."
+          },
+          {
+            "step": 2,
+            "agent": "Correlator",
+            "reason": "Evidence is benign/low risk at confidence 0.15; the compromise hypothesis is weakened.",
+            "next_action": "Close as a false positive unless new evidence appears."
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "H1",
+            "statement": "Possible unauthorized account compromise via credential attack",
+            "status": "weakened",
+            "confidence": 0.15,
+            "supporting_evidence": [
+              "E3"
+            ],
+            "weakening_evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "hypotheses_tracked": true,
+        "kb_references": [
+          {
+            "id": "KB3",
+            "source": "t1110_brute_force.md",
+            "title": "MITRE T1110: SSH Brute Force",
+            "snippet": "MITRE T1110: SSH Brute Force Indicators - Many failed SSH password or publickey attempts from one source IP in a short window. - Repeated failures against the same account, especially `root` or a service account. - A successful login from the same unfamiliar s",
+            "score": 0.302253
+          },
+          {
+            "id": "KB1",
+            "source": "false_positive_triage.md",
+            "title": "False Positive Triage for Internal Admin Automation",
+            "snippet": "False Positive Triage for Internal Admin Automation Benign Indicators - Source is an internal or private IP owned by the organization. - Activity comes from a known scheduled admin script, backup job, or jump host. - Only a small number of auth failures occur,",
+            "score": 0.278472
+          }
+        ],
+        "historical_incidents": [
+          {
+            "id": "H6",
+            "title": "failed ssh login on db-backup-01",
+            "outcome": "CLOSED_FALSE_POSITIVE",
+            "resolving_check": "Completed checks: ip_ownership:10.0.0.15",
+            "summary": "failed ssh login from 10.0.0.15 to db-backup-01 completed with status CLOSED_FALSE_POSITIVE."
+          }
+        ],
+        "evidence_citation_support_pct": 100.0,
+        "citation_accuracy_pct": 100.0,
+        "valid_citations": 0,
+        "citation_count": 0,
+        "status": "CLOSED_FALSE_POSITIVE",
+        "confidence_score": 0.15,
+        "loop_count": 0,
+        "needs_approval_initial": false,
+        "auto_approved": false,
+        "human_decision": null,
+        "false_positive_handled": true,
+        "vpn_hypothesis_adaptation": false,
+        "final_report": null
+      }
+    },
+    {
+      "filename": "unfamiliar_login_vpn.json",
+      "alert_id": "ALT-2026-VPN-001",
+      "baseline": {
+        "filename": "unfamiliar_login_vpn.json",
+        "latency_ms": 36.279,
+        "repeated_work": 2,
+        "duplicate_ioc_lookups": 2,
+        "total_ioc_lookups": 3,
+        "unique_iocs": [
+          "203.0.113.45"
+        ],
+        "checked_iocs": [
+          "203.0.113.45",
+          "203.0.113.45",
+          "203.0.113.45"
+        ],
+        "completed_checks": [],
+        "hypotheses": [],
+        "hypotheses_tracked": false,
+        "kb_references": [],
+        "historical_incidents": [],
+        "evidence_citation_support_pct": 0.0,
+        "citation_accuracy_pct": 0.0,
+        "valid_citations": 0,
+        "citation_count": 0,
+        "status": "NEEDS_REVIEW",
+        "false_positive_handled": false,
+        "vpn_hypothesis_adaptation": false,
+        "final_report": "Baseline summary: unfamiliar login success activity from 203.0.113.45 against corp-portal-01 involved 203.0.113.45 and reached a maximum abuse score of 5. Review recommended."
+      },
+      "cybermind_lite": {
+        "filename": "unfamiliar_login_vpn.json",
+        "thread_id": "benchmark-unfamiliar_login_vpn-8b52c1f3616b45e4884575a56321b2c5",
+        "latency_ms": 25093.915,
+        "repeated_work": 0,
+        "duplicate_ioc_lookups": 0,
+        "total_ioc_lookups": 1,
+        "unique_iocs": [
+          "203.0.113.45"
+        ],
+        "checked_iocs": [
+          "203.0.113.45"
+        ],
+        "new_iocs": [],
+        "completed_checks": [
+          "ip_ownership:203.0.113.45",
+          "vpn_session:alice:09:42"
+        ],
+        "open_questions": [
+          "Confirm with alice that the 09:42 login was expected"
+        ],
+        "decision_history": [
+          {
+            "step": 1,
+            "agent": "Planner",
+            "reason": "Initial unfamiliar login success from 203.0.113.45 to corp-portal-01 is unexplained, so parallel log review and IP ownership/reputation checks are required.",
+            "next_action": "LogAgent and ThreatIntelAgent investigate 203.0.113.45."
+          },
+          {
+            "step": 2,
+            "agent": "Correlator",
+            "reason": "Corporate VPN exit evidence [E4] weakens H1; the matching VPN session has not yet been verified.",
+            "next_action": "Planner to verify the matching VPN session without repeating IP ownership."
+          },
+          {
+            "step": 3,
+            "agent": "Planner",
+            "reason": "Skipped ip_ownership:203.0.113.45 because it is already completed; pivoted to verifying the matching VPN session.",
+            "next_action": "Run follow-up tasks: T3 LogAgent."
+          },
+          {
+            "step": 4,
+            "agent": "Correlator",
+            "reason": "Corporate VPN exit evidence [E4] weakens H1, and the matching VPN session for alice at 09:42 has now been verified.",
+            "next_action": "ResponseAgent to generate verification-oriented recommendations."
+          },
+          {
+            "step": 5,
+            "agent": "ResponseAgent",
+            "reason": "Confidence is 0.35 with remaining uncertainty (Confirm with alice that the 09:42 login was expected), so verification steps are included before containment is assumed.",
+            "next_action": "Reporter to draft the final report for human review."
+          },
+          {
+            "step": 6,
+            "agent": "Reporter",
+            "reason": "Drafted a cited report from 3 evidence item(s) for human review.",
+            "next_action": "Pause for analyst approval at human_approval."
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "H1",
+            "statement": "Possible unauthorized account compromise",
+            "status": "weakened",
+            "confidence": 0.2,
+            "supporting_evidence": [
+              "E3",
+              "E9"
+            ],
+            "weakening_evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "hypotheses_tracked": true,
+        "kb_references": [
+          {
+            "id": "KB9",
+            "source": "vpn_unfamiliar_login.md",
+            "title": "Evaluating Unfamiliar Logins from Corporate VPN Exits",
+            "snippet": "Evaluating Unfamiliar Logins from Corporate VPN Exits Why VPN Context Matters A successful login from an unfamiliar IP is suspicious, but the same event can be legitimate when the source is a corporate VPN exit address. The important contradictory evidence is",
+            "score": 0.359206
+          },
+          {
+            "id": "KB11",
+            "source": "vpn_unfamiliar_login.md",
+            "title": "Evaluating Unfamiliar Logins from Corporate VPN Exits",
+            "snippet": "If the IP is a corporate VPN exit and a matching VPN session exists, treat the login as likely legitimate but still verify MFA/device context. If no matching session exists, escalate as possible account compromise, restrict the account/session, and hunt for re",
+            "score": 0.267496
+          }
+        ],
+        "historical_incidents": [
+          {
+            "id": "H7",
+            "title": "unfamiliar login success on corp-portal-01",
+            "outcome": "CLOSED_RESOLVED",
+            "resolving_check": "matching VPN session confirmed",
+            "summary": "CyberMind Lite Incident Report - INV-unfamiliar-login-vpn-1632cca6 Executive Summary unfamiliar login success activity from 203.0.113.45 against corp-portal-01 produced elevated confidence (0.35) after correlating log and threat-intelligence evidence. Evidence & Citations - [E3] LogAgent (log): including one successful login. - [E9] LogAgent (log): including one successful login. - [E4] ThreatIntelAgent (threat_intel): 203.0.113.45 has an abuse score of 5 and is categorized as corporate_vpn_exit (benign): Corporate VPN exit address used for employee remote access. Hypothesis Assessment - [H1] Possible unauthorized account compromise (status: weakened; confidence: 0.20); supporting: [E3], [E9"
+          }
+        ],
+        "evidence_citation_support_pct": 100.0,
+        "citation_accuracy_pct": 100.0,
+        "valid_citations": 6,
+        "citation_count": 6,
+        "status": "CLOSED_RESOLVED",
+        "confidence_score": 0.35,
+        "loop_count": 1,
+        "needs_approval_initial": true,
+        "auto_approved": true,
+        "human_decision": "APPROVED",
+        "false_positive_handled": false,
+        "vpn_hypothesis_adaptation": true,
+        "final_report": "CyberMind Lite Incident Report - INV-BENCH-8c904319\n\nExecutive Summary\nunfamiliar login success activity from 203.0.113.45 against corp-portal-01 produced elevated confidence (0.35) after correlating log and threat-intelligence evidence.\n\nEvidence & Citations\n- [E3] LogAgent (log): including one successful login.\n- [E9] LogAgent (log): including one successful login.\n- [E4] ThreatIntelAgent (threat_intel): 203.0.113.45 has an abuse score of 5 and is categorized as corporate_vpn_exit (benign): Corporate VPN exit address used for employee remote access.\n\nHypothesis Assessment\n- [H1] Possible unauthorized account compromise (status: weakened; confidence: 0.20); supporting: [E3], [E9]; weakening: [E4]\n\nCompleted Checks\n- ip_ownership:203.0.113.45\n- vpn_session:alice:09:42\n\nRemaining Uncertainty\n- Confirm with alice that the 09:42 login was expected\n\nKnowledge & Historical Context\nKnowledge references:\n- [KB9] Evaluating Unfamiliar Logins from Corporate VPN Exits (vpn_unfamiliar_login.md): Evaluating Unfamiliar Logins from Corporate VPN Exits Why VPN Context Matters A successful login from an unfamiliar IP is suspicious, but the same event can be legitimate when the source is a corporate VPN exit address. The important contradictory evidence is\n- [KB11] Evaluating Unfamiliar Logins from Corporate VPN Exits (vpn_unfamiliar_login.md): If the IP is a corporate VPN exit and a matching VPN session exists, treat the login as likely legitimate but still verify MFA/device context. If no matching session exists, escalate as possible account compromise, restrict the account/session, and hunt for re\nHistorical incidents:\n- [H7] unfamiliar login success on corp-portal-01 (outcome: CLOSED_RESOLVED; resolving check: matching VPN session confirmed): CyberMind Lite Incident Report - INV-unfamiliar-login-vpn-1632cca6 Executive Summary unfamiliar login success activity from 203.0.113.45 against corp-portal-01 produced elevated confidence (0.35) after correlating log and threat-intelligence evidence. Evidence & Citations - [E3] LogAgent (log): including one successful login. - [E9] LogAgent (log): including one successful login. - [E4] ThreatIntelAgent (threat_intel): 203.0.113.45 has an abuse score of 5 and is categorized as corporate_vpn_exit (benign): Corporate VPN exit address used for employee remote access. Hypothesis Assessment - [H1] Possible unauthorized account compromise (status: weakened; confidence: 0.20); supporting: [E3], [E9\nHistorical cases guide the check but do not override current evidence.\n\nRisk Score\n0.35 (Elevated)\n\nRecommended Actions\n1. Confirm with alice that the 09:42 login from 203.0.113.45 was expected.\n2. Verify the matching VPN session, device posture, and MFA result for the account.\n3. Keep enhanced monitoring on the account and destination until the owner confirms the activity.\n4. Tune unfamiliar-login detections to recognize verified corporate VPN exits after confirmation."
+      }
+    }
+  ]
+}

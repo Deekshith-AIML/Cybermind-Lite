@@ -1,0 +1,61 @@
+# CyberMind Lite — Docker Compose (zero-key startup with LLM_PROVIDER=offline)
+#
+#   docker compose up --build
+#     backend  -> http://localhost:8000
+#     frontend -> http://localhost:3000
+#
+# Copy .env.example to .env to override providers/keys; unset variables fall
+# back to the offline defaults below, so no API key is ever required.
+
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      # offline | ollama | gemini | groq | openrouter  (offline = instant, zero-key)
+      LLM_PROVIDER: ${LLM_PROVIDER:-offline}
+      # Reach Ollama running on the host machine from inside the container.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
+      # Cloud providers — only used when LLM_PROVIDER selects them.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-meta-llama/llama-3.3-70b-instruct:free}
+      # Optional threat-intel enrichment (empty = offline demo profiles).
+      ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
+      VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
+    volumes:
+      # SQLite checkpoints, incident history, and entity_trust survive restarts.
+      - backend_db:/app/db
+    extra_hosts:
+      # Lets the container resolve the host machine (Ollama on :11434) on Linux.
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Baked into the client bundle; the browser calls the backend directly.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  backend_db:

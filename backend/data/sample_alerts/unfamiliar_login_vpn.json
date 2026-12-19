@@ -1,0 +1,17 @@
+{
+  "alert_id": "ALT-2026-VPN-001",
+  "source_ip": "203.0.113.45",
+  "destination_host": "corp-portal-01",
+  "destination_ip": "10.0.8.14",
+  "event_type": "unfamiliar_login_success",
+  "severity": "medium",
+  "timestamp": "2026-12-19T09:42:07Z",
+  "attempts": 1,
+  "username": "alice",
+  "login_time": "09:42",
+  "related_logs": [
+    "Dec 19 09:42:07 corp-portal-01 auth: Accepted successful login for alice from 203.0.113.45 at 09:42 (unfamiliar IP and new device)",
+    "Dec 19 09:42:03 corp-vpn-gateway vpn: VPN session established for alice via corporate VPN exit 203.0.113.45 at 09:42; session_id=vpn-8842",
+    "Dec 19 09:42:09 corp-portal-01 auth: login context for alice recorded source_ip=203.0.113.45 destination=corp-portal-01"
+  ]
+}

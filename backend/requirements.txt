@@ -1,0 +1,19 @@
+# CyberMind Lite backend runtime dependencies.
+# Versions match the verified local dev environment (Python 3.10).
+fastapi==0.162.5
+uvicorn[standard]==0.54.0
+pydantic==2.14.4
+typing_extensions==4.16.0
+
+# Adaptive multi-agent workflow
+langgraph==1.2.25
+
+# LLM providers (imported by llm_factory; all have deterministic offline fallbacks)
+langchain-ollama==1.1.0
+langchain-openai==1.7.4
+langchain-groq==1.1.3
+langchain-google-genai==4.4.3
+
+# Env loading + HTTP client (TestClient / optional AbuseIPDB lookups)
+python-dotenv==1.2.4
+httpx==0.29.0

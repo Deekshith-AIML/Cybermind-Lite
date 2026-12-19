@@ -1,0 +1,7 @@
+# Build context hygiene — never ship local state into the image.
+node_modules/
+.next/
+.env*
+*.log
+Dockerfile
+.dockerignore

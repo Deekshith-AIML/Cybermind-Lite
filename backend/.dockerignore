@@ -1,0 +1,23 @@
+# Local environments and caches
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Secrets — never bake keys into the image
+.env
+.env.*
+!.env.example
+
+# Runtime state (persisted via a docker-compose volume instead)
+db/
+*.db
+*.db-wal
+*.db-shm
+
+# Tooling / VCS
+.git/
+.gitignore
+Dockerfile
+.dockerignore

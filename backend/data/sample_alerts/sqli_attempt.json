@@ -1,0 +1,17 @@
+{
+  "alert_id": "ALT-2026-SQLI-001",
+  "source_ip": "103.21.244.0",
+  "destination_host": "web-app-01",
+  "destination_ip": "10.0.6.18",
+  "event_type": "sql_injection",
+  "severity": "high",
+  "timestamp": "2026-12-19T10:03:11Z",
+  "attempts": 12,
+  "http_method": "GET",
+  "request_path": "/api/search",
+  "related_logs": [
+    "2026-12-19T10:01:44Z web-app-01 app[812]: GET /api/search?id=1' OR '1'='1 from 103.21.244.0 status=400 user_agent=sqlmap/1.7",
+    "2026-12-19T10:02:03Z web-app-01 app[812]: GET /api/search?id=1 UNION SELECT username,password FROM users-- from 103.21.244.0 status=400 user_agent=sqlmap/1.7",
+    "2026-12-19T10:03:11Z web-app-01 waf: SQL injection pattern blocked for source 103.21.244.0 path=/api/search event_type=sql_injection"
+  ]
+}

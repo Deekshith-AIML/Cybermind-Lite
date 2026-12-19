@@ -1,0 +1,17 @@
+{
+  "alert_id": "ALT-2026-SSH-001",
+  "source_ip": "185.220.101.4",
+  "destination_host": "prod-linux-01",
+  "destination_ip": "10.0.4.21",
+  "event_type": "failed_ssh_login",
+  "severity": "high",
+  "timestamp": "2026-12-19T09:14:22Z",
+  "attempts": 45,
+  "username": "root",
+  "related_logs": [
+    "Dec 19 09:12:04 prod-linux-01 sshd[2417]: Failed password for root from 185.220.101.4 port 51234 ssh2",
+    "Dec 19 09:14:22 prod-linux-01 sshd[2417]: 45 failed SSH login attempts from 185.220.101.4 against user root within 3 minutes",
+    "Dec 19 09:14:31 prod-linux-01 sshd[2417]: Accepted password for root from 185.220.101.4 port 51298 ssh2",
+    "Dec 19 09:16:02 prod-linux-01 kernel: outbound connection from prod-linux-01 to 91.199.212.52 port 443 established by root shell"
+  ]
+}
