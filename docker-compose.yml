@@ -1,11 +1,15 @@
 # CyberMind Lite — Docker Compose (zero-key startup with LLM_PROVIDER=offline)
 #
 #   docker compose up --build
-#     backend  -> http://localhost:8000
-#     frontend -> http://localhost:3000
+#     backend   -> http://localhost:8000
+#     frontend  -> http://localhost:3000
+#     postgres  -> localhost:5432   (Step C: history + entity_trust + checkpoints)
+#     qdrant    -> localhost:6333   (Step C: knowledge_base vector RAG)
 #
 # Copy .env.example to .env to override providers/keys; unset variables fall
 # back to the offline defaults below, so no API key is ever required.
+# POSTGRES_URL / QDRANT_URL are optional too: set them empty in .env to run
+# the whole platform on the local SQLite + TF-IDF fallback (no services).
 
 services:
   backend:
@@ -28,9 +32,20 @@ services:
       # Optional threat-intel enrichment (empty = offline demo profiles).
       ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
       VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
+      # Optional dual-backend storage (Step C). The `-` form (no colon) only
+      # substitutes the in-cluster URL when the variable is UNSET, so an
+      # explicitly empty value in .env keeps the SQLite + TF-IDF fallback.
+      POSTGRES_URL: ${POSTGRES_URL-postgresql://cybermind:cybermind@postgres:5432/cybermind}
+      QDRANT_URL: ${QDRANT_URL-http://qdrant:6333}
     volumes:
-      # SQLite checkpoints, incident history, and entity_trust survive restarts.
+      # SQLite checkpoints, incident history, and entity_trust survive restarts
+      # (only used when POSTGRES_URL is empty/unreachable).
       - backend_db:/app/db
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
     extra_hosts:
       # Lets the container resolve the host machine (Ollama on :11434) on Linux.
       - "host.docker.internal:host-gateway"
@@ -57,5 +72,43 @@ services:
       backend:
         condition: service_healthy
 
+  # Step C — optional PostgreSQL: historical_incidents, entity_trust, and
+  # LangGraph checkpoints. Used only when POSTGRES_URL is set (the compose
+  # default above); leave it empty in .env to keep the SQLite fallback.
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: cybermind
+      POSTGRES_PASSWORD: cybermind
+      POSTGRES_DB: cybermind
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cybermind -d cybermind"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # Step C — optional Qdrant vector store for knowledge_base playbooks
+  # (collection cybermind_playbooks). Used only when QDRANT_URL is set.
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      # The image ships bash but no HTTP client; a TCP connect is enough.
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
 volumes:
   backend_db:
+  postgres_data:
+  qdrant_data:

@@ -17,3 +17,11 @@ langchain-google-genai==4.4.3
 # Env loading + HTTP client (TestClient / optional AbuseIPDB lookups)
 python-dotenv==1.2.4
 httpx==0.29.0
+
+# Optional dual-backend storage + vector RAG (Step C). Used only when
+# POSTGRES_URL / QDRANT_URL are set; the local SQLite + TF-IDF fallback
+# works without these and without any API key.
+psycopg[binary]==3.3.10
+psycopg-pool==3.3.4
+qdrant-client==1.20.1
+langgraph-checkpoint-postgres==3.2.1

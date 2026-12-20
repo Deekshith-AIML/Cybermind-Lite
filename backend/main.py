@@ -10,6 +10,7 @@ import ipaddress
 import json
 import sqlite3
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, Literal, Optional
 
@@ -20,23 +21,54 @@ from pydantic import BaseModel
 
 try:  # Package import when backend is imported as a package.
     from .connectors import draft_response_actions
-    from .graph import build_graph
+    from .graph import build_graph, checkpoint_backend
     from .ingest.normalizer import extract_multi_iocs, normalize_alert, sanitize_untrusted_text
-    from .memory.history_store import list_entity_trust, record_entity_feedback
+    from .memory.history_store import (
+        ensure_postgres_store,
+        list_entity_trust,
+        memory_backend,
+        record_entity_feedback,
+    )
+    from .rag.retriever import rag_backend
     from .state import create_initial_state
+    from .storage_config import mark_postgres_unreachable, postgres_url
 except ImportError:  # Script import with backend/ on sys.path (uvicorn main:app).
     from connectors import draft_response_actions
-    from graph import build_graph
+    from graph import build_graph, checkpoint_backend
     from ingest.normalizer import extract_multi_iocs, normalize_alert, sanitize_untrusted_text
-    from memory.history_store import list_entity_trust, record_entity_feedback
+    from memory.history_store import (
+        ensure_postgres_store,
+        list_entity_trust,
+        memory_backend,
+        record_entity_feedback,
+    )
+    from rag.retriever import rag_backend
     from state import create_initial_state
+    from storage_config import mark_postgres_unreachable, postgres_url
 
 
 BACKEND_DIR = Path(__file__).resolve().parent
 SAMPLE_ALERTS_DIR = BACKEND_DIR / "data" / "sample_alerts"
 CHECKPOINT_DB_PATH = BACKEND_DIR / "db" / "checkpoints.db"
 
-app = FastAPI(title="CyberMind Lite API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Warm the active storage stack at startup (Step C).
+
+    Best-effort only: ``ensure_postgres_store`` no-ops when POSTGRES_URL is
+    unset/unreachable, and TestClient usage without ``with`` skips lifespan
+    entirely, so offline tests are unaffected. Qdrant indexing stays lazy
+    (first knowledge query).
+    """
+    try:
+        ensure_postgres_store()
+    except Exception:
+        pass
+    yield
+
+
+app = FastAPI(title="CyberMind Lite API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
@@ -282,6 +314,33 @@ def _sample_summary(alert: Dict[str, Any]) -> Dict[str, Any]:
 def _saved_thread_ids(limit: int = 50) -> list[str]:
     """Return distinct checkpoint thread IDs, most recently updated first."""
     _get_graph()  # Ensures the checkpointer tables/file exist.
+    if checkpoint_backend() == "postgresql":
+        # uuid6 checkpoint IDs sort chronologically as text, so MAX() gives
+        # the same "most recently updated first" order as the SQLite path.
+        url = postgres_url()
+        if not url:
+            return []
+        try:
+            import psycopg
+
+            with psycopg.connect(url, connect_timeout=5) as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        SELECT thread_id
+                        FROM checkpoints
+                        WHERE checkpoint_ns = ''
+                        GROUP BY thread_id
+                        ORDER BY MAX(checkpoint_id) DESC
+                        LIMIT %s
+                        """,
+                        (limit,),
+                    )
+                    rows = cursor.fetchall()
+            return [str(row[0]) for row in rows]
+        except Exception:
+            mark_postgres_unreachable()
+            return []
     if not CHECKPOINT_DB_PATH.is_file():
         return []
 
@@ -331,7 +390,13 @@ def _saved_case_summary(thread_id: str, values: Dict[str, Any], needs_approval: 
 
 @app.get("/api/health")
 def health() -> Dict[str, str]:
-    return {"status": "ok"}
+    # Probes are cached in storage_config, so repeated health checks are cheap.
+    return {
+        "status": "ok",
+        "memory_backend": memory_backend(),
+        "rag_backend": rag_backend(),
+        "checkpoint_backend": checkpoint_backend(),
+    }
 
 
 @app.get("/api/alerts")

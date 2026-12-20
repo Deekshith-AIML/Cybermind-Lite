@@ -8,6 +8,7 @@ offline.
 """
 
 import sqlite3
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from langgraph.graph import END, START, StateGraph
 
 try:  # Package import when backend is imported as a package.
     from .state import InvestigationState
+    from .storage_config import mark_postgres_unreachable, postgres_active, postgres_url
     from .memory.history_store import save_completed_incident
     from .agents.correlator import correlator as _run_correlator
     from .agents.log_agent import log_agent as _run_log_agent
@@ -26,6 +28,7 @@ try:  # Package import when backend is imported as a package.
     from .agents.threat_intel import threat_intel_agent as _run_threat_intel_agent
 except ImportError:  # Script import with backend/ on sys.path (used in tests).
     from state import InvestigationState
+    from storage_config import mark_postgres_unreachable, postgres_active, postgres_url
     from memory.history_store import save_completed_incident
     from agents.correlator import correlator as _run_correlator
     from agents.log_agent import log_agent as _run_log_agent
@@ -37,6 +40,70 @@ except ImportError:  # Script import with backend/ on sys.path (used in tests).
 
 BACKEND_DIR = Path(__file__).resolve().parent
 CHECKPOINT_DB_PATH = BACKEND_DIR / "db" / "checkpoints.db"
+
+# Step C: process-wide checkpointer choice, decided once on first build so
+# investigations never split across two checkpoint stores.
+_checkpointer_lock = threading.Lock()
+_checkpointer_choice: str | None = None
+_postgres_checkpointer: Any = None
+_postgres_pool: Any = None
+
+
+def _build_checkpointer():
+    """Return the process-wide checkpointer: PostgreSQL when reachable, else SQLite.
+
+    PostgreSQL is selected on the first build when POSTGRES_URL is set and
+    reachable (tables created via ``PostgresSaver.setup()``); otherwise --
+    and on any connection/setup failure -- the original local SQLite saver
+    keeps every offline test and demo working exactly as before.
+    """
+    global _checkpointer_choice, _postgres_checkpointer, _postgres_pool
+
+    if _checkpointer_choice is None:
+        with _checkpointer_lock:
+            if _checkpointer_choice is None:
+                if postgres_active():
+                    pool = None
+                    try:
+                        from langgraph.checkpoint.postgres import PostgresSaver
+                        from psycopg_pool import ConnectionPool
+
+                        pool = ConnectionPool(
+                            postgres_url(),
+                            kwargs={"autocommit": True, "prepare_threshold": 0},
+                            min_size=1,
+                            max_size=5,
+                            timeout=5.0,
+                        )
+                        saver = PostgresSaver(pool)
+                        saver.setup()  # Creates checkpoint tables once.
+                    except Exception:
+                        mark_postgres_unreachable()
+                        if pool is not None:
+                            try:
+                                pool.close()
+                            except Exception:
+                                pass
+                    else:
+                        _postgres_pool = pool
+                        _postgres_checkpointer = saver
+                        _checkpointer_choice = "postgresql"
+                if _checkpointer_choice is None:
+                    _checkpointer_choice = "sqlite"
+
+    if _checkpointer_choice == "postgresql":
+        return _postgres_checkpointer
+
+    CHECKPOINT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(CHECKPOINT_DB_PATH, check_same_thread=False)
+    checkpointer = SqliteSaver(connection)
+    checkpointer.setup()
+    return checkpointer
+
+
+def checkpoint_backend() -> str:
+    """Checkpoint store in use, for ``GET /api/health``."""
+    return _checkpointer_choice or "sqlite"
 
 
 def _loop_base(loop_count: int) -> int:
@@ -205,15 +272,14 @@ def build_graph(
     provider: str | None = None,
     api_key: str | None = None,
 ):
-    """Build and compile the six-agent graph with SQLite checkpoints.
+    """Build and compile the six-agent graph with dual-backend checkpoints.
 
     ``provider``/``api_key`` are captured by lightweight wrappers and passed
-    through to agents that may call an LLM. Defaults preserve offline fallback.
+    through to agents that may call an LLM. Defaults preserve offline
+    fallback. Checkpoints live in PostgreSQL when POSTGRES_URL is set and
+    reachable, otherwise in the local SQLite file (see ``_build_checkpointer``).
     """
-    CHECKPOINT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(CHECKPOINT_DB_PATH, check_same_thread=False)
-    checkpointer = SqliteSaver(connection)
-    checkpointer.setup()
+    checkpointer = _build_checkpointer()
 
     def _planner_node(state: InvestigationState) -> dict[str, Any]:
         return planner(state, provider=provider, api_key=api_key)

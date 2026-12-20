@@ -1,19 +1,41 @@
-"""SQLite-backed historical incident retrieval for CyberMind Lite.
+"""Dual-backend historical incident + entity trust store for CyberMind Lite.
 
 Local seed cases are inserted once when the table is empty. Completed graph
 investigations can then be persisted with ``save_completed_incident`` for
 future similarity searches. Search uses lightweight token-overlap cosine
 similarity plus an exact event-type boost; no external service is required.
+
+Backend selection (Step C):
+
+* ``POSTGRES_URL`` set and reachable -> rows live in PostgreSQL
+  (``historical_incidents`` + ``entity_trust``), auto-created and seeded
+  with the 3 initial incidents when empty.
+* otherwise -> the original local SQLite behavior, unchanged, so every
+  local/offline test and demo keeps working with zero extra services.
 """
 
 import math
 import re
 import sqlite3
+import threading
 from collections import Counter
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+try:  # Package import when backend is imported as a package.
+    from ..storage_config import (
+        mark_postgres_unreachable,
+        postgres_active,
+        postgres_url,
+    )
+except ImportError:  # Script import with backend/ on sys.path.
+    from storage_config import (
+        mark_postgres_unreachable,
+        postgres_active,
+        postgres_url,
+    )
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -198,6 +220,108 @@ def _ensure_store() -> None:
         pass
 
 
+# --- PostgreSQL backend (Step C) -------------------------------------------
+# Active only when POSTGRES_URL is set and reachable; every failure below
+# calls mark_postgres_unreachable() and falls through to the SQLite path.
+
+_pg_store_ready = False
+_pg_store_lock = threading.Lock()
+
+_PG_HISTORICAL_DDL = """
+CREATE TABLE IF NOT EXISTS historical_incidents (
+    id SERIAL PRIMARY KEY,
+    title TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    resolving_check TEXT NOT NULL,
+    source_ip TEXT,
+    destination_host TEXT,
+    investigation_id TEXT UNIQUE,
+    created_at TEXT NOT NULL
+)
+"""
+
+_PG_TRUST_DDL = """
+CREATE TABLE IF NOT EXISTS entity_trust (
+    entity_type TEXT NOT NULL CHECK(entity_type IN ('ip', 'domain', 'hash', 'user')),
+    entity_value TEXT NOT NULL,
+    trust_status TEXT NOT NULL CHECK(trust_status IN ('trusted', 'malicious', 'watch')),
+    reason TEXT NOT NULL DEFAULT '',
+    source_thread_id TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (entity_type, entity_value)
+)
+"""
+
+
+def _pg_connect():
+    """Open one autocommit psycopg connection to the configured database."""
+    import psycopg
+    from psycopg.rows import dict_row
+
+    return psycopg.connect(
+        postgres_url(),
+        autocommit=True,
+        row_factory=dict_row,
+        connect_timeout=5,
+    )
+
+
+def ensure_postgres_store() -> None:
+    """Create the PostgreSQL tables and seed the 3 incidents when empty.
+
+    No-op when POSTGRES_URL is unset or unreachable, so callers (including
+    the FastAPI lifespan) can invoke it unconditionally.
+    """
+    global _pg_store_ready
+    if _pg_store_ready or not postgres_active():
+        return
+    with _pg_store_lock:
+        if _pg_store_ready:
+            return
+        with _pg_connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(_PG_HISTORICAL_DDL)
+                cursor.execute(_PG_TRUST_DDL)
+                cursor.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_entity_trust_status "
+                    "ON entity_trust(trust_status)"
+                )
+                count_row = cursor.execute(
+                    "SELECT COUNT(*) AS n FROM historical_incidents"
+                ).fetchone()
+                if int(count_row["n"]) == 0:
+                    now = _utc_now()
+                    cursor.executemany(
+                        """
+                        INSERT INTO historical_incidents (
+                            title, event_type, summary, outcome, resolving_check,
+                            source_ip, destination_host, investigation_id, created_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, NULL, %s)
+                        """,
+                        [
+                            (
+                                row["title"],
+                                row["event_type"],
+                                row["summary"],
+                                row["outcome"],
+                                row["resolving_check"],
+                                row["source_ip"],
+                                row["destination_host"],
+                                now,
+                            )
+                            for row in _SEED_INCIDENTS
+                        ],
+                    )
+        _pg_store_ready = True
+
+
+def memory_backend() -> str:
+    """Active history backend name for ``GET /api/health``."""
+    return "postgresql" if postgres_active() else "sqlite"
+
+
 _ENTITY_TYPE_ALIASES = {
     "ip": "ip",
     "ips": "ip",
@@ -255,6 +379,35 @@ def record_entity_feedback(
         return
 
     note = " ".join(str(reason or "").split())[:500]
+    if postgres_active():
+        try:
+            ensure_postgres_store()
+            with _pg_connect() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        INSERT INTO entity_trust (
+                            entity_type, entity_value, trust_status, reason,
+                            source_thread_id, updated_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s)
+                        ON CONFLICT(entity_type, entity_value) DO UPDATE SET
+                            trust_status = excluded.trust_status,
+                            reason = excluded.reason,
+                            source_thread_id = excluded.source_thread_id,
+                            updated_at = excluded.updated_at
+                        """,
+                        (
+                            normalized_type,
+                            value,
+                            normalized_status,
+                            note,
+                            str(thread_id) if thread_id else None,
+                            _utc_now(),
+                        ),
+                    )
+            return
+        except Exception:
+            mark_postgres_unreachable()
     with closing(_connect()) as connection:
         connection.execute(
             """
@@ -304,6 +457,33 @@ def lookup_entity_trust(entities: dict[str, list[str]]) -> list[dict]:
     if not candidates:
         return []
 
+    if postgres_active():
+        try:
+            ensure_postgres_store()
+            pg_placeholders = ",".join("(%s, %s)" for _ in candidates)
+            pg_params: list[str] = []
+            for entity_type, value in candidates:
+                pg_params.extend([entity_type, value])
+            with _pg_connect() as connection:
+                with connection.cursor() as cursor:
+                    pg_rows = cursor.execute(
+                        f"""
+                        SELECT entity_type, entity_value, trust_status, reason,
+                               source_thread_id, updated_at
+                        FROM entity_trust
+                        WHERE (entity_type, entity_value) IN (VALUES {pg_placeholders})
+                        ORDER BY entity_type ASC, entity_value ASC
+                        """,
+                        pg_params,
+                    ).fetchall()
+            pg_by_key = {
+                (str(row["entity_type"]), str(row["entity_value"])): dict(row)
+                for row in pg_rows
+            }
+            return [pg_by_key[key] for key in candidates if key in pg_by_key]
+        except Exception:
+            mark_postgres_unreachable()
+
     placeholders = ",".join("(?, ?)" for _ in candidates)
     params: list[str] = []
     for entity_type, value in candidates:
@@ -336,6 +516,22 @@ def lookup_entity_trust(entities: dict[str, list[str]]) -> list[dict]:
 
 def list_entity_trust() -> list[dict]:
     """Return all learned entity trust entries, most recently updated first."""
+    if postgres_active():
+        try:
+            ensure_postgres_store()
+            with _pg_connect() as connection:
+                with connection.cursor() as cursor:
+                    rows = cursor.execute(
+                        """
+                        SELECT entity_type, entity_value, trust_status, reason,
+                               source_thread_id, updated_at
+                        FROM entity_trust
+                        ORDER BY updated_at DESC, entity_type ASC, entity_value ASC
+                        """
+                    ).fetchall()
+            return [dict(row) for row in rows]
+        except Exception:
+            mark_postgres_unreachable()
     with closing(_connect()) as connection:
         rows = connection.execute(
             """
@@ -357,28 +553,14 @@ def list_entity_trust() -> list[dict]:
     ]
 
 
-def search_similar_incidents(
-    event_type: str, summary: str, top_k: int = 1
-) -> list[dict]:
-    """Return the most similar historical incidents for an event/summary."""
-    if top_k <= 0:
-        return []
+def _score_incident_rows(
+    rows: Any, event_type: str, query_tokens: Counter[str]
+) -> list[dict[str, Any]]:
+    """Score fetched incident rows identically for SQLite and PostgreSQL.
 
-    query_text = f"{event_type} {summary}"
-    query_tokens = Counter(_tokens(query_text))
-    if not query_tokens:
-        return []
-
-    with closing(_connect()) as connection:
-        rows = connection.execute(
-            """
-            SELECT id, title, event_type, summary, outcome, resolving_check,
-                   source_ip, destination_host
-            FROM historical_incidents
-            ORDER BY id ASC
-            """
-        ).fetchall()
-
+    Rows only need ``row[key]`` access, which both ``sqlite3.Row`` and
+    psycopg ``dict_row`` provide, so ranking is byte-identical across backends.
+    """
     scored: list[tuple[float, int, dict[str, Any]]] = []
     for row in rows:
         document_text = " ".join(
@@ -412,7 +594,50 @@ def search_similar_incidents(
             )
 
     scored.sort(key=lambda item: (-item[0], item[1]))
-    return [item[2] for item in scored[:top_k]]
+    return [item[2] for item in scored]
+
+
+def search_similar_incidents(
+    event_type: str, summary: str, top_k: int = 1
+) -> list[dict]:
+    """Return the most similar historical incidents for an event/summary."""
+    if top_k <= 0:
+        return []
+
+    query_text = f"{event_type} {summary}"
+    query_tokens = Counter(_tokens(query_text))
+    if not query_tokens:
+        return []
+
+    if postgres_active():
+        try:
+            ensure_postgres_store()
+            with _pg_connect() as connection:
+                with connection.cursor() as cursor:
+                    rows = cursor.execute(
+                        """
+                        SELECT id, title, event_type, summary, outcome, resolving_check,
+                               source_ip, destination_host
+                        FROM historical_incidents
+                        ORDER BY id ASC
+                        """
+                    ).fetchall()
+            return _score_incident_rows(rows, event_type, query_tokens)[:top_k]
+        except Exception:
+            mark_postgres_unreachable()
+
+    with closing(_connect()) as connection:
+        rows = connection.execute(
+            """
+            SELECT id, title, event_type, summary, outcome, resolving_check,
+                   source_ip, destination_host
+            FROM historical_incidents
+            ORDER BY id ASC
+            """
+        ).fetchall()
+
+    scored = _score_incident_rows(rows, event_type, query_tokens)
+    return scored[:top_k]
 
 
 def save_completed_incident(state: dict) -> None:
@@ -448,6 +673,34 @@ def save_completed_incident(state: dict) -> None:
         resolving_check = status
 
     investigation_id = state.get("investigation_id")
+    if postgres_active():
+        try:
+            ensure_postgres_store()
+            with _pg_connect() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        INSERT INTO historical_incidents (
+                            title, event_type, summary, outcome, resolving_check,
+                            source_ip, destination_host, investigation_id, created_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (investigation_id) DO NOTHING
+                        """,
+                        (
+                            f"{event_type.replace('_', ' ')} on {destination}",
+                            event_type,
+                            summary,
+                            status,
+                            resolving_check,
+                            source_ip or None,
+                            destination,
+                            str(investigation_id) if investigation_id else None,
+                            _utc_now(),
+                        ),
+                    )
+            return
+        except Exception:
+            mark_postgres_unreachable()
     with closing(_connect()) as connection:
         if investigation_id:
             existing = connection.execute(
@@ -480,7 +733,10 @@ def save_completed_incident(state: dict) -> None:
 
 
 try:
-    _ensure_store()
+    if not postgres_url():
+        # With PostgreSQL configured, SQLite is initialized lazily on first
+        # use instead (its _connect() self-heals per call).
+        _ensure_store()
 except Exception:
     # Initialization is retried lazily by search/save so importing this module
     # during graph construction cannot fail solely because the DB is locked.
