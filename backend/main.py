@@ -24,10 +24,14 @@ try:  # Package import when backend is imported as a package.
     from .graph import build_graph, checkpoint_backend
     from .ingest.normalizer import extract_multi_iocs, normalize_alert, sanitize_untrusted_text
     from .memory.history_store import (
+        clear_ingested_alerts,
         ensure_postgres_store,
+        get_ingested_alert_payload,
         list_entity_trust,
+        list_ingested_alerts,
         memory_backend,
         record_entity_feedback,
+        save_ingested_alert,
     )
     from .rag.retriever import rag_backend
     from .state import create_initial_state
@@ -37,10 +41,14 @@ except ImportError:  # Script import with backend/ on sys.path (uvicorn main:app
     from graph import build_graph, checkpoint_backend
     from ingest.normalizer import extract_multi_iocs, normalize_alert, sanitize_untrusted_text
     from memory.history_store import (
+        clear_ingested_alerts,
         ensure_postgres_store,
+        get_ingested_alert_payload,
         list_entity_trust,
+        list_ingested_alerts,
         memory_backend,
         record_entity_feedback,
+        save_ingested_alert,
     )
     from rag.retriever import rag_backend
     from state import create_initial_state
@@ -122,7 +130,15 @@ def _config(thread_id: str) -> Dict[str, Any]:
 
 
 def _load_sample_alert(sample_name: str) -> Dict[str, Any]:
-    filename = Path(sample_name.strip()).name
+    cleaned = sample_name.strip()
+    if cleaned.startswith("live:"):
+        # Live alert ingested via POST /api/ingest (e.g. target_app WAF).
+        live_id = cleaned[len("live:") :].strip()
+        payload = get_ingested_alert_payload(live_id) if live_id else None
+        if payload is None:
+            raise HTTPException(status_code=404, detail=f"Live alert not found: {live_id}")
+        return payload
+    filename = Path(cleaned).name
     if not filename:
         raise HTTPException(status_code=400, detail="Invalid sample_name.")
     if not filename.lower().endswith(".json"):
@@ -406,19 +422,50 @@ def list_alerts() -> list[Dict[str, Any]]:
         try:
             alert = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            items.append({"filename": path.name, "error": "Invalid JSON"})
+            items.append({"filename": path.name, "source": "sample", "error": "Invalid JSON"})
             continue
         if not isinstance(alert, dict):
-            items.append({"filename": path.name, "error": "Alert JSON must be an object"})
+            items.append(
+                {"filename": path.name, "source": "sample", "error": "Alert JSON must be an object"}
+            )
             continue
         items.append(
             {
                 "filename": path.name,
+                "source": "sample",
                 "alert": alert,
                 "summary": _sample_summary(alert),
             }
         )
+    # Live alerts ingested via POST /api/ingest (newest first, after samples).
+    for row in list_ingested_alerts():
+        payload = row.get("payload") or {}
+        items.append(
+            {
+                "filename": f"live:{row.get('id')}",
+                "source": "live",
+                "id": row.get("id"),
+                "title": row.get("title"),
+                "severity": row.get("severity"),
+                "src_ip": row.get("src_ip"),
+                "dst_host": row.get("dst_host"),
+                "event_type": row.get("event_type"),
+                "user": row.get("user"),
+                "url": row.get("url"),
+                "raw_log": row.get("raw_log"),
+                "source_tool": row.get("source_tool"),
+                "timestamp": row.get("timestamp"),
+                "alert": payload,
+                "summary": _sample_summary(payload) if payload else {},
+            }
+        )
     return items
+
+
+@app.delete("/api/alerts/live")
+def clear_live_alerts() -> Dict[str, Any]:
+    """Remove every live ingested alert (demo cleanup before presentations)."""
+    return {"cleared": clear_ingested_alerts()}
 
 
 @app.post("/api/investigate")
@@ -555,17 +602,30 @@ def investigate_stream(req: InvestigateRequest) -> StreamingResponse:
 @app.post("/api/ingest")
 def ingest_alert(payload: Any = Body(...)) -> Dict[str, Any]:
     """Normalize an arbitrary alert/raw log and run the full investigation graph."""
+    raw_for_store: str | None = None
     if isinstance(payload, str):
         if not payload.strip():
             raise HTTPException(status_code=400, detail="Empty ingest payload.")
+        raw_for_store = payload
         alert_data = normalize_alert(payload)
     elif isinstance(payload, dict):
         if not payload:
             raise HTTPException(status_code=400, detail="Empty ingest payload.")
         raw_log = payload.get("raw_log") or payload.get("raw") or payload.get("log_line")
+        raw_for_store = raw_log if isinstance(raw_log, str) and raw_log.strip() else None
         alert_data = normalize_alert(raw_log if isinstance(raw_log, str) and raw_log.strip() else payload)
     else:
         raise HTTPException(status_code=400, detail="Ingest payload must be an object or raw log text.")
+
+    # Persist for the sidebar's live-alert list; never fail the ingest on this.
+    live_alert_id: str | None = None
+    dst_hint: str | None = None
+    if isinstance(payload, dict):
+        dst_hint = payload.get("dst_host") or payload.get("destination_host")
+    try:
+        live_alert_id = save_ingested_alert(alert_data, raw_for_store, dst_hint)
+    except Exception:
+        live_alert_id = None
 
     investigation_id = f"INV-{uuid.uuid4().hex[:8].upper()}"
     thread_id = f"thread-{uuid.uuid4().hex}"
@@ -580,6 +640,8 @@ def ingest_alert(payload: Any = Body(...)) -> Dict[str, Any]:
 
     response = _investigation_response(snapshot.values, snapshot, thread_id)
     response["alert_id"] = alert_data.get("id")
+    response["live_alert_id"] = live_alert_id or alert_data.get("id")
+    response["auto_investigate"] = True
     response["source_tool"] = alert_data.get("source_tool")
     response["extracted_iocs"] = alert_data.get("extracted_iocs") or {
         "ips": [],

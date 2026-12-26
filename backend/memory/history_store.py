@@ -14,10 +14,12 @@ Backend selection (Step C):
   local/offline test and demo keeps working with zero extra services.
 """
 
+import json
 import math
 import re
 import sqlite3
 import threading
+import uuid
 from collections import Counter
 from contextlib import closing
 from datetime import datetime, timezone
@@ -171,6 +173,25 @@ def _connect() -> sqlite3.Connection:
     connection.execute(
         "CREATE INDEX IF NOT EXISTS idx_entity_trust_status ON entity_trust(trust_status)"
     )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS ingested_alerts (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            src_ip TEXT,
+            dst_host TEXT,
+            event_type TEXT NOT NULL,
+            user_name TEXT,
+            url TEXT,
+            raw_log TEXT NOT NULL DEFAULT '',
+            source_tool TEXT,
+            timestamp TEXT,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
 
     columns = {
         str(row[1]) for row in connection.execute("PRAGMA table_info(historical_incidents)")
@@ -254,6 +275,24 @@ CREATE TABLE IF NOT EXISTS entity_trust (
 )
 """
 
+_PG_INGESTED_DDL = """
+CREATE TABLE IF NOT EXISTS ingested_alerts (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    src_ip TEXT,
+    dst_host TEXT,
+    event_type TEXT NOT NULL,
+    user_name TEXT,
+    url TEXT,
+    raw_log TEXT NOT NULL DEFAULT '',
+    source_tool TEXT,
+    timestamp TEXT,
+    payload_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+)
+"""
+
 
 def _pg_connect():
     """Open one autocommit psycopg connection to the configured database."""
@@ -284,6 +323,7 @@ def ensure_postgres_store() -> None:
             with connection.cursor() as cursor:
                 cursor.execute(_PG_HISTORICAL_DDL)
                 cursor.execute(_PG_TRUST_DDL)
+                cursor.execute(_PG_INGESTED_DDL)
                 cursor.execute(
                     "CREATE INDEX IF NOT EXISTS idx_entity_trust_status "
                     "ON entity_trust(trust_status)"
@@ -730,6 +770,191 @@ def save_completed_incident(state: dict) -> None:
             ),
         )
         connection.commit()
+
+
+# --- Live ingested alerts (target_app -> POST /api/ingest) -------------------
+# Persisted normalized alerts so the frontend sidebar can list them next to
+# the built-in samples and re-investigate them on click. Same dual-backend
+# rule as above: PostgreSQL when reachable, SQLite otherwise.
+
+_INGESTED_COLUMNS = (
+    "id, title, severity, src_ip, dst_host, event_type, user_name, url, "
+    "raw_log, source_tool, timestamp, payload_json, created_at"
+)
+
+
+def _ingested_row_from_alert(
+    alert_data: dict, raw_log: str | None, dst_host_hint: str | None = None
+) -> dict:
+    event_type = str(alert_data.get("event_type") or "generic_alert")
+    dst_candidates = [
+        alert_data.get("destination_host"),
+        alert_data.get("destination_ip"),
+        alert_data.get("host"),
+        dst_host_hint,
+    ]
+    dst_host = next(
+        (str(c) for c in dst_candidates if c and str(c) != "unknown-host"),
+        "unknown-host",
+    )
+    summary = str(alert_data.get("summary") or "").strip()
+    title = summary[:120] if summary else f"{event_type.replace('_', ' ')} on {dst_host}"
+    log_text = raw_log or "\n".join(str(x) for x in (alert_data.get("related_logs") or []))
+    alert_id = str(alert_data.get("id") or f"ALERT-{uuid.uuid4().hex[:8].upper()}")
+    return {
+        "id": alert_id,
+        "title": title,
+        "severity": str(alert_data.get("severity") or "unknown"),
+        "src_ip": str(alert_data.get("source_ip") or "") or None,
+        "dst_host": dst_host,
+        "event_type": event_type,
+        "user_name": str(alert_data.get("username") or alert_data.get("user") or "") or None,
+        "url": str(alert_data.get("url") or "") or None,
+        "raw_log": str(log_text)[:2000],
+        "source_tool": str(alert_data.get("source_tool") or "") or None,
+        "timestamp": str(alert_data.get("timestamp") or "") or None,
+        "payload_json": json.dumps(alert_data, default=str),
+        "created_at": _utc_now(),
+    }
+
+
+def _ingested_public_row(row: dict) -> dict:
+    payload: dict | None = None
+    try:
+        parsed = json.loads(row.get("payload_json") or "")
+        if isinstance(parsed, dict):
+            payload = parsed
+    except (TypeError, ValueError):
+        payload = None
+    return {
+        "id": row.get("id"),
+        "title": row.get("title"),
+        "severity": row.get("severity"),
+        "src_ip": row.get("src_ip"),
+        "dst_host": row.get("dst_host"),
+        "event_type": row.get("event_type"),
+        "user": row.get("user_name"),
+        "url": row.get("url"),
+        "raw_log": row.get("raw_log"),
+        "source_tool": row.get("source_tool"),
+        "timestamp": row.get("timestamp"),
+        "payload": payload,
+    }
+
+
+def save_ingested_alert(
+    alert_data: dict, raw_log: str | None = None, dst_host_hint: str | None = None
+) -> str:
+    """Persist one normalized ingested alert; returns its alert id."""
+    row = _ingested_row_from_alert(alert_data, raw_log, dst_host_hint)
+    if postgres_active():
+        try:
+            ensure_postgres_store()
+            with _pg_connect() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        f"""
+                        INSERT INTO ingested_alerts ({_INGESTED_COLUMNS})
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (id) DO NOTHING
+                        """,
+                        (
+                            row["id"], row["title"], row["severity"], row["src_ip"],
+                            row["dst_host"], row["event_type"], row["user_name"],
+                            row["url"], row["raw_log"], row["source_tool"],
+                            row["timestamp"], row["payload_json"], row["created_at"],
+                        ),
+                    )
+            return row["id"]
+        except Exception:
+            mark_postgres_unreachable()
+    with closing(_connect()) as connection:
+        connection.execute(
+            f"""
+            INSERT OR IGNORE INTO ingested_alerts ({_INGESTED_COLUMNS})
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                row["id"], row["title"], row["severity"], row["src_ip"],
+                row["dst_host"], row["event_type"], row["user_name"],
+                row["url"], row["raw_log"], row["source_tool"],
+                row["timestamp"], row["payload_json"], row["created_at"],
+            ),
+        )
+        connection.commit()
+    return row["id"]
+
+
+def list_ingested_alerts(limit: int = 50) -> list[dict]:
+    """Live ingested alerts, newest first (public row shape)."""
+    if postgres_active():
+        try:
+            ensure_postgres_store()
+            with _pg_connect() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        f"SELECT {_INGESTED_COLUMNS} FROM ingested_alerts "
+                        "ORDER BY created_at DESC, id DESC LIMIT %s",
+                        (limit,),
+                    )
+                    rows = cursor.fetchall()
+            return [_ingested_public_row(dict(r)) for r in rows]
+        except Exception:
+            mark_postgres_unreachable()
+    with closing(_connect()) as connection:
+        rows = connection.execute(
+            f"SELECT {_INGESTED_COLUMNS} FROM ingested_alerts "
+            "ORDER BY created_at DESC, id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [_ingested_public_row(dict(r)) for r in rows]
+
+
+def get_ingested_alert_payload(alert_id: str) -> dict | None:
+    """Return the stored normalized alert payload for re-investigation."""
+    if postgres_active():
+        try:
+            ensure_postgres_store()
+            with _pg_connect() as connection:
+                with connection.cursor() as cursor:
+                    row = cursor.execute(
+                        "SELECT payload_json FROM ingested_alerts WHERE id = %s",
+                        (alert_id,),
+                    ).fetchone()
+            if row is None:
+                return None
+            parsed = json.loads(row["payload_json"])
+            return parsed if isinstance(parsed, dict) else None
+        except Exception:
+            mark_postgres_unreachable()
+    with closing(_connect()) as connection:
+        row = connection.execute(
+            "SELECT payload_json FROM ingested_alerts WHERE id = ?", (alert_id,)
+        ).fetchone()
+    if row is None:
+        return None
+    try:
+        parsed = json.loads(row["payload_json"] if isinstance(row, dict) else row[0])
+    except (TypeError, ValueError, KeyError, IndexError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def clear_ingested_alerts() -> int:
+    """Delete all live ingested alerts; returns how many were removed."""
+    if postgres_active():
+        try:
+            ensure_postgres_store()
+            with _pg_connect() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute("DELETE FROM ingested_alerts")
+                    return int(cursor.rowcount or 0)
+        except Exception:
+            mark_postgres_unreachable()
+    with closing(_connect()) as connection:
+        cursor = connection.execute("DELETE FROM ingested_alerts")
+        connection.commit()
+        return int(cursor.rowcount or 0)
 
 
 try:

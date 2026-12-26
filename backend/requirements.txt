@@ -7,6 +7,11 @@ typing_extensions==4.16.0
 
 # Adaptive multi-agent workflow
 langgraph==1.2.25
+# Provides langgraph.checkpoint.sqlite.SqliteSaver (imported unconditionally
+# by graph.py); present in the local venv but must be pinned for containers.
+langgraph-checkpoint-sqlite==3.1.3
+# Directly imported by agents/correlator.py (graph reasoning); pin for containers.
+networkx==3.4.2
 
 # LLM providers (imported by llm_factory; all have deterministic offline fallbacks)
 langchain-ollama==1.1.0

@@ -212,6 +212,33 @@ def _knowledge_context_lines(state: InvestigationState) -> str:
     return "\n".join(lines)
 
 
+def _plain_summary(state: InvestigationState) -> str:
+    """Short plain-English summary (what / risk / next) for the report body.
+
+    Recommendations are returned separately in state and rendered once by
+    the UI, so the report body must not duplicate them as a numbered list.
+    """
+    alert = state.get("alert") or {}
+    confidence = float(state.get("confidence_score", 0.0) or 0.0)
+    percent = int(round(confidence * 100))
+    event = str(alert.get("event_type") or "suspicious activity").replace("_", " ").strip()
+    event_sentence = (event[:1].upper() + event[1:]) if event else "Suspicious activity"
+    source_ip = alert.get("source_ip") or "an unknown source"
+    destination = (
+        alert.get("destination_host") or alert.get("destination_ip") or "the target host"
+    )
+    what = f"{event_sentence} was detected from {source_ip} targeting {destination}."
+    risk = f"The confidence is {percent}% ({_risk_label(confidence).lower()} risk)."
+    if confidence < 0.30:
+        nxt = "This looks like a false positive, so it can be closed without taking action."
+    else:
+        nxt = (
+            "An analyst needs to review the evidence next; any response actions are "
+            "drafted in dry-run mode and nothing is executed yet."
+        )
+    return f"{what} {risk} {nxt}"
+
+
 def _fallback_report(
     state: InvestigationState,
     evidence_items: list[dict[str, Any]],
@@ -233,14 +260,13 @@ def _fallback_report(
     else:
         evidence_lines = "- No evidence items were recorded."
 
-    recommendation_lines = "\n".join(
-        f"{index}. {recommendation}" for index, recommendation in enumerate(recommendations, 1)
-    )
     return (
         f"CyberMind Lite Incident Report - {state.get('investigation_id', 'unknown')}\n\n"
         "Executive Summary\n"
         f"{event_type} activity from {source_ip} against {destination} produced "
         f"{risk_label.lower()} confidence ({confidence:.2f}) after correlating log and threat-intelligence evidence.\n\n"
+        "Summary\n"
+        f"{_plain_summary(state)}\n\n"
         "Evidence & Citations\n"
         f"{evidence_lines}\n\n"
         "Hypothesis Assessment\n"
@@ -253,9 +279,7 @@ def _fallback_report(
         f"{_knowledge_context_lines(state)}\n\n"
         "Risk Score\n"
         f"{confidence:.2f} ({risk_label})\n"
-        f"MITRE ATT&CK techniques: {', '.join(str(item) for item in (state.get('mitre_techniques') or [])) or 'none'}\n\n"
-        "Recommended Actions\n"
-        f"{recommendation_lines}"
+        f"MITRE ATT&CK techniques: {', '.join(str(item) for item in (state.get('mitre_techniques') or [])) or 'none'}"
     )
 
 
@@ -288,15 +312,21 @@ def _report_is_complete(
 ) -> bool:
     required_sections = [
         "Executive Summary",
+        "Summary",
         "Evidence & Citations",
         "Hypothesis Assessment",
         "Completed Checks",
         "Remaining Uncertainty",
         "Knowledge & Historical Context",
         "Risk Score",
-        "Recommended Actions",
     ]
-    if not all(section in report for section in required_sections):
+    if not all(section in report for section in required_sections if section != "Summary"):
+        return False
+    # "Summary" must be its own heading line (not just part of "Executive Summary").
+    heading_lines = {
+        line.strip().lstrip("#").strip().rstrip(":") for line in report.splitlines()
+    }
+    if "Summary" not in heading_lines:
         return False
     if not all(f"[{item.get('id')}]" in report for item in evidence_items if item.get("id")):
         return False
@@ -329,8 +359,12 @@ def reporter(
 
     prompt = (
         "Write a concise structured SOC incident report with exactly these headings: "
-        "Executive Summary, Evidence & Citations, Hypothesis Assessment, Completed Checks, "
-        "Remaining Uncertainty, Knowledge & Historical Context, Risk Score, Recommended Actions. "
+        "Executive Summary, Summary, Evidence & Citations, Hypothesis Assessment, Completed Checks, "
+        "Remaining Uncertainty, Knowledge & Historical Context, Risk Score. "
+        "In Summary, write 2-4 short plain-English sentences covering what happened "
+        "(source, target, attack type), the confidence and risk, and what happens next; "
+        "do NOT include any recommended-actions list because recommendations are shown "
+        "separately in the UI. "
         "In Evidence & Citations, explicitly reference every evidence ID in square "
         "brackets exactly as supplied. In Knowledge & Historical Context, cite every supplied "
         "KB and historical ID in square brackets and explicitly note that historical cases guide "
