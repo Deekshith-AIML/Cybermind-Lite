@@ -1,0 +1,5 @@
+# Demo Corp Portal (target_app) — minimal dependencies.
+# Everything else is the Python standard library.
+fastapi
+uvicorn
+httpx
