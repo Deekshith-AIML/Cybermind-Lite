@@ -5,22 +5,35 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
 
+:root {
+  --cm-bg: #06090f;
+}
+
 html {
-  background: #07090d;
+  background: var(--cm-bg);
   color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  --cm-bg: #f8fafc;
+  color-scheme: light;
 }
 
 body {
   min-height: 100vh;
   background:
-    radial-gradient(circle at top left, rgba(34, 211, 238, 0.08), transparent 34rem),
-    radial-gradient(circle at top right, rgba(251, 191, 36, 0.05), transparent 30rem),
-    #07090d;
+    radial-gradient(circle at top left, rgba(34, 211, 238, 0.05), transparent 36rem),
+    var(--cm-bg);
 }
 
 ::selection {
   background: rgba(34, 211, 238, 0.35);
   color: #f8fafc;
+}
+
+html[data-theme="light"] ::selection {
+  background: rgba(14, 116, 144, 0.22);
+  color: #0f172a;
 }
 
 *::-webkit-scrollbar {
@@ -33,6 +46,87 @@ body {
   border-radius: 999px;
 }
 
+html[data-theme="light"] *::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+}
+
 *::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* ---------------------------------------------------------------------------
+   Light theme overrides (data-theme="light" on <html>, set by Header toggle).
+   Dark Obsidian remains the default; these rules only remap the app's
+   dark-surface utilities to light equivalents. Saturated accent tints
+   (cyan/emerald/rose/amber alphas) read fine on white and are left alone.
+   --------------------------------------------------------------------------- */
+
+/* Surfaces */
+[data-theme="light"] .bg-\[\#06090f\] { background-color: #f8fafc; }
+[data-theme="light"] .bg-\[\#06090f\]\/90 { background-color: rgba(248, 250, 252, 0.9); }
+[data-theme="light"] .bg-\[\#06090f\]\/95 { background-color: rgba(248, 250, 252, 0.95); }
+[data-theme="light"] .bg-\[\#0d1117\] { background-color: #ffffff; }
+[data-theme="light"] .bg-\[\#0d1117\]\/90 { background-color: rgba(255, 255, 255, 0.92); }
+[data-theme="light"] .bg-\[\#111622\] { background-color: #f1f5f9; }
+[data-theme="light"] .bg-\[\#0a0e15\] { background-color: #ffffff; }
+[data-theme="light"] .bg-zinc-950 { background-color: #f8fafc; }
+[data-theme="light"] .bg-zinc-950\/70 { background-color: rgba(248, 250, 252, 0.92); }
+[data-theme="light"] .bg-zinc-950\/50 { background-color: rgba(241, 245, 249, 0.75); }
+[data-theme="light"] .bg-zinc-950\/40 { background-color: rgba(241, 245, 249, 0.65); }
+[data-theme="light"] .bg-zinc-800 { background-color: #e2e8f0; }
+[data-theme="light"] .bg-white\/\[0\.02\] { background-color: rgba(15, 23, 42, 0.03); }
+[data-theme="light"] .bg-white\/\[0\.03\] { background-color: rgba(15, 23, 42, 0.04); }
+[data-theme="light"] .bg-white\/\[0\.04\] { background-color: rgba(15, 23, 42, 0.05); }
+[data-theme="light"] .bg-white\/\[0\.05\] { background-color: rgba(15, 23, 42, 0.06); }
+[data-theme="light"] .bg-white\/\[0\.06\] { background-color: rgba(15, 23, 42, 0.07); }
+[data-theme="light"] .bg-white\/\[0\.08\] { background-color: rgba(15, 23, 42, 0.09); }
+[data-theme="light"] .hover\:bg-white\/\[0\.05\]:hover { background-color: rgba(15, 23, 42, 0.06); }
+
+/* Hairline borders */
+[data-theme="light"] .border-white\/\[0\.06\] { border-color: rgba(15, 23, 42, 0.08); }
+[data-theme="light"] .border-white\/\[0\.07\] { border-color: rgba(15, 23, 42, 0.09); }
+[data-theme="light"] .border-white\/\[0\.08\] { border-color: rgba(15, 23, 42, 0.1); }
+[data-theme="light"] .border-white\/10 { border-color: rgba(15, 23, 42, 0.12); }
+[data-theme="light"] .border-white\/20 { border-color: rgba(15, 23, 42, 0.18); }
+[data-theme="light"] .hover\:border-white\/\[0\.14\]:hover { border-color: rgba(15, 23, 42, 0.2); }
+[data-theme="light"] .border-zinc-300\/20 { border-color: rgba(15, 23, 42, 0.15); }
+[data-theme="light"] .border-zinc-300\/25 { border-color: rgba(15, 23, 42, 0.15); }
+
+/* Text: zinc ramp */
+[data-theme="light"] .text-zinc-50 { color: #0f172a; }
+[data-theme="light"] .text-zinc-100 { color: #1e293b; }
+[data-theme="light"] .text-zinc-200 { color: #334155; }
+[data-theme="light"] .text-zinc-300 { color: #475569; }
+[data-theme="light"] .text-zinc-400 { color: #64748b; }
+[data-theme="light"] .text-zinc-500 { color: #64748b; }
+[data-theme="light"] .hover\:text-zinc-50:hover { color: #0f172a; }
+[data-theme="light"] .hover\:text-zinc-100:hover { color: #1e293b; }
+[data-theme="light"] .hover\:text-zinc-200:hover { color: #334155; }
+
+/* Text: accent ramps (darken pale tints for contrast on white) */
+[data-theme="light"] .text-cyan-50 { color: #164e63; }
+[data-theme="light"] .text-cyan-100 { color: #155e75; }
+[data-theme="light"] .text-cyan-100\/80 { color: rgba(21, 94, 117, 0.8); }
+[data-theme="light"] .text-cyan-200 { color: #0e7490; }
+[data-theme="light"] .text-cyan-300 { color: #0891b2; }
+[data-theme="light"] .text-cyan-300\/80 { color: rgba(8, 145, 178, 0.8); }
+[data-theme="light"] .hover\:text-cyan-100:hover { color: #155e75; }
+[data-theme="light"] .text-emerald-100 { color: #065f46; }
+[data-theme="light"] .text-emerald-100\/90 { color: rgba(6, 95, 70, 0.9); }
+[data-theme="light"] .text-emerald-200 { color: #047857; }
+[data-theme="light"] .text-emerald-300 { color: #059669; }
+[data-theme="light"] .text-amber-100 { color: #92400e; }
+[data-theme="light"] .text-amber-100\/75 { color: rgba(146, 64, 14, 0.75); }
+[data-theme="light"] .text-amber-100\/90 { color: rgba(146, 64, 14, 0.9); }
+[data-theme="light"] .text-amber-200 { color: #b45309; }
+[data-theme="light"] .text-amber-300 { color: #d97706; }
+[data-theme="light"] .text-rose-100 { color: #881337; }
+[data-theme="light"] .text-rose-100\/80 { color: rgba(136, 19, 55, 0.8); }
+[data-theme="light"] .text-rose-100\/60 { color: rgba(136, 19, 55, 0.6); }
+[data-theme="light"] .text-rose-200 { color: #be123c; }
+[data-theme="light"] .text-rose-300 { color: #e11d48; }
+[data-theme="light"] .text-sky-100 { color: #075985; }
+[data-theme="light"] .text-sky-200 { color: #0369a1; }
+[data-theme="light"] .text-violet-100 { color: #5b21b6; }
+[data-theme="light"] .text-violet-200 { color: #6d28d9; }
+[data-theme="light"] .text-fuchsia-100 { color: #a21caf; }

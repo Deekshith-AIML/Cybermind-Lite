@@ -17,6 +17,18 @@ export interface SampleAlertSummary {
 
 export interface SampleAlert {
   filename: string;
+  source?: "sample" | "live";
+  id?: string;
+  title?: string;
+  severity?: string;
+  src_ip?: string;
+  dst_host?: string;
+  event_type?: string;
+  user?: string;
+  url?: string;
+  raw_log?: string;
+  source_tool?: string;
+  timestamp?: string;
   alert?: SampleAlertSummary & {
     related_logs?: string[];
   };

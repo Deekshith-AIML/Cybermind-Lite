@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // Hide the floating Next.js dev badge/menu during demos (errors still surface).
+  devIndicators: false,
   turbopack: {
     rules: {
       "*.css": {

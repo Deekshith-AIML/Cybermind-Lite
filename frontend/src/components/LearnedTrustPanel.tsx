@@ -31,36 +31,34 @@ export default function LearnedTrustPanel({
   const visibleEntries = entries.slice(0, 8);
 
   return (
-    <aside className="rounded-2xl border border-white/10 bg-white/[0.025] p-4 shadow-[0_18px_60px_rgba(0,0,0,0.35)]">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-zinc-100">
-            Learned Trust
-          </h2>
-          <p className="mt-1 text-xs leading-5 text-zinc-500">
-            Analyst verdicts remembered for future investigations.
-          </p>
-        </div>
+    <section aria-label="Learned entity trust" className="min-w-0">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
+          Learned Trust
+        </h2>
         <button
           type="button"
           onClick={onRefresh}
           disabled={loading}
-          className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-cyan-300/30 hover:text-cyan-100 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-md px-2 py-1 text-[11px] font-medium text-zinc-500 transition hover:bg-white/[0.05] hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Refresh
         </button>
       </div>
+      <p className="-mt-2 mb-3 text-[11px] leading-4 text-zinc-600">
+        Analyst verdicts remembered for future investigations.
+      </p>
 
       {loading ? (
         <p className="text-xs text-zinc-500" aria-live="polite">
           Loading learned trust...
         </p>
       ) : error ? (
-        <div className="rounded-xl border border-rose-300/20 bg-rose-500/10 p-3 text-xs leading-5 text-rose-100">
+        <div className="rounded-lg border border-rose-400/20 bg-rose-400/[0.08] p-3 text-xs leading-5 text-rose-100">
           {error}
         </div>
       ) : visibleEntries.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-white/10 bg-zinc-950/40 p-3.5 text-xs leading-5 text-zinc-500">
+        <p className="rounded-lg border border-dashed border-white/[0.08] p-3.5 text-xs leading-5 text-zinc-500">
           No analyst verdicts learned yet. Reject a case or mark an entity trusted to teach
           CyberMind.
         </p>
@@ -69,10 +67,10 @@ export default function LearnedTrustPanel({
           {visibleEntries.map((entry) => (
             <article
               key={`${entry.entity_type}-${entry.entity_value}`}
-              className="rounded-xl border border-white/[0.07] bg-[#0b0f16] p-3"
+              className="rounded-lg border border-white/[0.07] bg-[#0d1117] p-3"
             >
               <div className="flex items-center gap-2">
-                <code className="min-w-0 truncate rounded bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-zinc-100">
+                <code className="min-w-0 truncate rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-[11px] text-zinc-100">
                   {entry.entity_value}
                 </code>
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
@@ -98,6 +96,6 @@ export default function LearnedTrustPanel({
           ) : null}
         </div>
       )}
-    </aside>
+    </section>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import Header from "@/components/Header";
+import Header, { type HealthStacks } from "@/components/Header";
 import InvestigationWorkspace from "@/components/InvestigationWorkspace";
 import LearnedTrustPanel from "@/components/LearnedTrustPanel";
 import LiveTraceCard from "@/components/LiveTraceCard";
@@ -79,19 +79,36 @@ export default function Home() {
   const [trustEntries, setTrustEntries] = useState<EntityTrustItem[]>([]);
   const [trustLoading, setTrustLoading] = useState(true);
   const [trustError, setTrustError] = useState<string | null>(null);
+  const [healthStacks, setHealthStacks] = useState<HealthStacks | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [libraryTab, setLibraryTab] = useState<"saved" | "trust">("saved");
 
   const checkHealth = useCallback(async () => {
     try {
       const response = await fetch(`${API_BASE_URL}/api/health`);
       setBackendStatus(response.ok ? "online" : "offline");
+      if (response.ok) {
+        const data = (await response.json()) as {
+          memory_backend?: string;
+          rag_backend?: string;
+        };
+        setHealthStacks({
+          memoryBackend:
+            typeof data.memory_backend === "string" ? data.memory_backend : "sqlite",
+          ragBackend: typeof data.rag_backend === "string" ? data.rag_backend : "tfidf",
+        });
+      }
     } catch {
       setBackendStatus("offline");
     }
   }, []);
 
-  const loadAlerts = useCallback(async () => {
-    setAlertsLoading(true);
-    setAlertsError(null);
+  const loadAlerts = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent === true;
+    if (!silent) {
+      setAlertsLoading(true);
+      setAlertsError(null);
+    }
     try {
       const response = await fetch(`${API_BASE_URL}/api/alerts`);
       if (!response.ok) {
@@ -104,14 +121,18 @@ export default function Home() {
       setAlerts(data as SampleAlert[]);
       setBackendStatus("online");
     } catch (error) {
-      setAlerts([]);
-      setAlertsError(
-        error instanceof Error
-          ? error.message
-          : "Could not reach the CyberMind Lite backend.",
-      );
+      if (!silent) {
+        setAlerts([]);
+        setAlertsError(
+          error instanceof Error
+            ? error.message
+            : "Could not reach the CyberMind Lite backend.",
+        );
+      }
     } finally {
-      setAlertsLoading(false);
+      if (!silent) {
+        setAlertsLoading(false);
+      }
     }
   }, []);
 
@@ -177,6 +198,24 @@ export default function Home() {
     async function initialise() {
       try {
         const healthResponse = await fetch(`${API_BASE_URL}/api/health`);
+        if (healthResponse.ok) {
+          const healthData = (await healthResponse.json()) as {
+            memory_backend?: string;
+            rag_backend?: string;
+          };
+          if (!cancelled) {
+            setHealthStacks({
+              memoryBackend:
+                typeof healthData.memory_backend === "string"
+                  ? healthData.memory_backend
+                  : "sqlite",
+              ragBackend:
+                typeof healthData.rag_backend === "string"
+                  ? healthData.rag_backend
+                  : "tfidf",
+            });
+          }
+        }
         if (!cancelled) {
           setBackendStatus(healthResponse.ok ? "online" : "offline");
         }
@@ -265,6 +304,26 @@ export default function Home() {
       cancelled = true;
     };
   }, [fetchSavedCases]);
+
+  // Poll for live alerts fired from target_app so new WAF attacks pop into
+  // the sidebar without a manual refresh (skipped while the tab is hidden).
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        void loadAlerts({ silent: true });
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [loadAlerts]);
+
+  async function clearLiveAlerts() {
+    try {
+      await fetch(`${API_BASE_URL}/api/alerts/live`, { method: "DELETE" });
+    } catch {
+      // The refresh below surfaces the resulting state either way.
+    }
+    await loadAlerts();
+  }
 
   async function investigate(sampleName: string) {
     setIsInvestigating(true);
@@ -462,70 +521,125 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen bg-[#07090d] text-zinc-100">
+    <div className="min-h-screen bg-[#06090f] text-zinc-100">
       <Header
         backendStatus={backendStatus}
         provider={provider}
         onProviderChange={setProvider}
         apiKey={apiKey}
         onApiKeyChange={setApiKey}
+        healthStacks={healthStacks}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((value) => !value)}
       />
 
-      <main className="mx-auto grid max-w-[1600px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[370px_minmax(0,1fr)] lg:px-8">
-        <div className="space-y-5">
-          <SampleAlertsPanel
-            alerts={alerts}
-            loading={alertsLoading}
-            error={alertsError}
-            runningFilename={runningFilename}
-            actionDisabled={isInvestigating || isDeciding}
-            onInvestigate={investigate}
-            onRefresh={() => {
-              void checkHealth();
-              void loadAlerts();
-            }}
-          />
-          <SavedCasesPanel
-            cases={savedCases}
-            loading={savedLoading}
-            error={savedError}
-            selectedThreadId={selectedSavedThreadId}
-            loadingThreadId={loadingSavedThreadId}
-            disabled={isInvestigating || isDeciding}
-            onSelect={loadSavedCase}
-            onRefresh={() => {
-              void refreshSavedCases();
-            }}
-          />
-          <LearnedTrustPanel
-            entries={trustEntries}
-            loading={trustLoading}
-            error={trustError}
-            onRefresh={() => {
-              void refreshTrustEntries();
-            }}
-          />
-        </div>
-        {/* Right column: persistent trace card above the 4-tab workspace. */}
-        <div className="min-w-0 space-y-5">
-          {isInvestigating || traceSteps.length > 0 ? (
-            <LiveTraceCard
-              steps={traceSteps}
-              isComplete={traceComplete}
-              isExpanded={traceExpanded}
-              onToggle={() => setTraceExpanded((value) => !value)}
+      <div className="flex flex-col lg:flex-row">
+        <aside
+          className={`w-full shrink-0 border-b border-white/[0.06] p-4 lg:sticky lg:top-14 lg:h-[calc(100vh-3.5rem)] lg:w-[272px] lg:overflow-y-auto lg:border-b-0 lg:border-r ${
+            sidebarOpen ? "" : "lg:hidden"
+          }`}
+          aria-label="Investigation library"
+        >
+          <div className="space-y-5">
+            <SampleAlertsPanel
+              alerts={alerts}
+              loading={alertsLoading}
+              error={alertsError}
+              runningFilename={runningFilename}
+              actionDisabled={isInvestigating || isDeciding}
+              onInvestigate={investigate}
+              onRefresh={() => {
+                void checkHealth();
+                void loadAlerts();
+              }}
+              onClearLive={() => {
+                void clearLiveAlerts();
+              }}
             />
-          ) : null}
-          <InvestigationWorkspace
-            result={result}
-            isInvestigating={isInvestigating}
-            isDeciding={isDeciding}
-            error={actionError}
-            showHandoffBanner={resumedFromHandoff}
-            onDecision={submitDecision}
-          />
-        </div>
-      </main>
+
+            <div>
+              <div
+                role="tablist"
+                aria-label="Case library"
+                className="mb-3 flex gap-1 border-b border-white/[0.06]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={libraryTab === "saved"}
+                  onClick={() => setLibraryTab("saved")}
+                  className={`-mb-px border-b-2 px-2.5 py-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/40 ${
+                    libraryTab === "saved"
+                      ? "border-cyan-400 text-zinc-50"
+                      : "border-transparent text-zinc-500 hover:text-zinc-200"
+                  }`}
+                >
+                  Saved Cases
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={libraryTab === "trust"}
+                  onClick={() => setLibraryTab("trust")}
+                  className={`-mb-px border-b-2 px-2.5 py-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/40 ${
+                    libraryTab === "trust"
+                      ? "border-cyan-400 text-zinc-50"
+                      : "border-transparent text-zinc-500 hover:text-zinc-200"
+                  }`}
+                >
+                  Learned Trust
+                </button>
+              </div>
+
+              {libraryTab === "saved" ? (
+                <SavedCasesPanel
+                  cases={savedCases}
+                  loading={savedLoading}
+                  error={savedError}
+                  selectedThreadId={selectedSavedThreadId}
+                  loadingThreadId={loadingSavedThreadId}
+                  disabled={isInvestigating || isDeciding}
+                  onSelect={loadSavedCase}
+                  onRefresh={() => {
+                    void refreshSavedCases();
+                  }}
+                />
+              ) : (
+                <LearnedTrustPanel
+                  entries={trustEntries}
+                  loading={trustLoading}
+                  error={trustError}
+                  onRefresh={() => {
+                    void refreshTrustEntries();
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        </aside>
+
+        <main className="min-w-0 flex-1">
+          <div className="mx-auto max-w-[1160px] space-y-6 px-4 py-6 sm:px-6">
+            {/* Persistent trace card above the 4-tab workspace. */}
+            {isInvestigating || traceSteps.length > 0 ? (
+              <LiveTraceCard
+                steps={traceSteps}
+                isComplete={traceComplete}
+                isExpanded={traceExpanded}
+                onToggle={() => setTraceExpanded((value) => !value)}
+              />
+            ) : null}
+            <InvestigationWorkspace
+              result={result}
+              isInvestigating={isInvestigating}
+              isDeciding={isDeciding}
+              error={actionError}
+              showHandoffBanner={resumedFromHandoff}
+              onDecision={submitDecision}
+            />
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

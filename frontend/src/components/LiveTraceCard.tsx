@@ -16,6 +16,8 @@ const PIPELINE = [
 
 interface AgentMeta {
   label: string;
+  /** Compact label for the horizontal pipeline strip. */
+  shortLabel: string;
   chipClass: string;
   dotClass: string;
 }
@@ -23,41 +25,49 @@ interface AgentMeta {
 const AGENT_META: Record<string, AgentMeta> = {
   planner: {
     label: "Planner",
+    shortLabel: "Planner",
     chipClass: "border-cyan-300/30 bg-cyan-400/10 text-cyan-100",
     dotClass: "bg-cyan-300",
   },
   log_agent: {
     label: "Log Agent",
+    shortLabel: "Log",
     chipClass: "border-sky-300/30 bg-sky-400/10 text-sky-100",
     dotClass: "bg-sky-300",
   },
   threat_intel_agent: {
     label: "Threat Intel Agent",
+    shortLabel: "Intel",
     chipClass: "border-amber-300/30 bg-amber-400/10 text-amber-100",
     dotClass: "bg-amber-300",
   },
   correlator: {
     label: "Correlator",
+    shortLabel: "Correlator",
     chipClass: "border-violet-300/30 bg-violet-400/10 text-violet-100",
     dotClass: "bg-violet-300",
   },
   response_agent: {
     label: "Response Agent",
+    shortLabel: "Response",
     chipClass: "border-emerald-300/30 bg-emerald-400/10 text-emerald-100",
     dotClass: "bg-emerald-300",
   },
   reporter: {
     label: "Reporter",
+    shortLabel: "Reporter",
     chipClass: "border-fuchsia-300/30 bg-fuchsia-400/10 text-fuchsia-100",
     dotClass: "bg-fuchsia-300",
   },
   close_false_positive: {
     label: "FP Closure",
+    shortLabel: "FP Closure",
     chipClass: "border-zinc-300/25 bg-zinc-400/10 text-zinc-200",
     dotClass: "bg-zinc-300",
   },
   human_approval: {
     label: "Human Approval",
+    shortLabel: "Approval",
     chipClass: "border-amber-300/30 bg-amber-400/10 text-amber-100",
     dotClass: "bg-amber-300",
   },
@@ -65,6 +75,7 @@ const AGENT_META: Record<string, AgentMeta> = {
 
 const DEFAULT_META: AgentMeta = {
   label: "Agent",
+  shortLabel: "Agent",
   chipClass: "border-white/10 bg-white/[0.05] text-zinc-200",
   dotClass: "bg-zinc-400",
 };
@@ -72,9 +83,11 @@ const DEFAULT_META: AgentMeta = {
 function agentMeta(node: string): AgentMeta {
   const meta = AGENT_META[node];
   if (meta) return meta;
+  const label = node.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   return {
     ...DEFAULT_META,
-    label: node.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+    label,
+    shortLabel: label,
   };
 }
 
@@ -220,7 +233,7 @@ export default function LiveTraceCard({
   return (
     <section
       aria-label="Live agent execution trace"
-      className="rounded-2xl border border-white/10 bg-white/[0.025] p-4 shadow-[0_18px_60px_rgba(0,0,0,0.3)]"
+      className="rounded-xl border border-white/[0.08] bg-[#0d1117]/90 p-4 backdrop-blur-sm"
     >
       {/* Header: status pulse, elapsed clock, step counter, trace toggle */}
       <div className="flex flex-wrap items-center gap-3">
@@ -256,7 +269,7 @@ export default function LiveTraceCard({
             type="button"
             onClick={onToggle}
             aria-expanded={showTimeline}
-            className="ml-auto flex items-center gap-1.5 rounded-full border border-cyan-300/25 bg-cyan-400/10 px-3 py-1 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20 focus:outline-none focus:ring-2 focus:ring-cyan-300/40"
+            className="ml-auto flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-white/[0.14] hover:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
           >
             <svg
               aria-hidden="true"
@@ -278,21 +291,27 @@ export default function LiveTraceCard({
       </div>
 
       {/* Pipeline strip: done / running / queued for each agent */}
-      <div className="mt-4 flex flex-wrap gap-2">
-        {PIPELINE.map((agent) => {
+      <div className="mt-4 flex flex-wrap items-center gap-1.5">
+        {PIPELINE.map((agent, index) => {
           const meta = agentMeta(agent);
           const status = pipelineStatus(agent);
           return (
-            <span
-              key={agent}
-              className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                status === "queued"
-                  ? "border-white/10 bg-white/[0.03] text-zinc-600"
-                  : `${meta.chipClass} ${status === "running" ? "animate-pulse" : ""}`
-              }`}
-            >
-              <StatusIcon status={status} />
-              {meta.label}
+            <span key={agent} className="flex items-center gap-1.5">
+              {index > 0 ? (
+                <span aria-hidden="true" className="text-xs text-zinc-600">
+                  &rarr;
+                </span>
+              ) : null}
+              <span
+                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  status === "queued"
+                    ? "border-white/[0.08] bg-white/[0.02] text-zinc-600"
+                    : `${meta.chipClass} ${status === "running" ? "animate-pulse" : ""}`
+                }`}
+              >
+                <StatusIcon status={status} />
+                {meta.shortLabel}
+              </span>
             </span>
           );
         })}
@@ -301,7 +320,7 @@ export default function LiveTraceCard({
       {showTimeline ? (
         <>
           {/* Latest live message */}
-          <p className="mt-4 rounded-xl border border-cyan-300/15 bg-cyan-400/[0.06] px-3.5 py-2.5 text-sm leading-6 text-cyan-50">
+          <p className="mt-4 rounded-lg border border-cyan-400/15 bg-cyan-400/[0.05] px-3.5 py-2.5 text-sm leading-6 text-cyan-50">
             {lastStep ? (
               <>
                 <span className="font-semibold text-cyan-100">
@@ -328,7 +347,7 @@ export default function LiveTraceCard({
                 return (
                   <li
                     key={`${step.step}-${step.node}`}
-                    className="rounded-xl border border-white/[0.07] bg-[#0b0f16] p-3"
+                    className="rounded-lg border border-white/[0.07] bg-[#111622] p-3"
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[11px] font-semibold text-zinc-300">

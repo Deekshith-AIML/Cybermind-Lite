@@ -44,47 +44,45 @@ export default function SavedCasesPanel({
   onRefresh,
 }: SavedCasesPanelProps) {
   return (
-    <aside className="rounded-2xl border border-white/10 bg-white/[0.025] p-4 shadow-[0_18px_60px_rgba(0,0,0,0.35)]">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-zinc-100">
-            Saved Cases
-          </h2>
-          <p className="mt-1 text-xs leading-5 text-zinc-500">
-            Shift handoff checkpoints stored in SQLite.
-          </p>
-        </div>
+    <section aria-label="Saved cases" className="min-w-0">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
+          Saved Cases
+        </h2>
         <button
           type="button"
           onClick={onRefresh}
           disabled={loading}
-          className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-cyan-300/30 hover:text-cyan-100 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-md px-2 py-1 text-[11px] font-medium text-zinc-500 transition hover:bg-white/[0.05] hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Refresh
         </button>
       </div>
+      <p className="-mt-2 mb-3 text-[11px] leading-4 text-zinc-600">
+        Shift handoff checkpoints.
+      </p>
 
       {loading ? (
         <div className="space-y-2.5" aria-live="polite">
           {[0, 1].map((index) => (
             <div
               key={index}
-              className="h-24 animate-pulse rounded-xl border border-white/[0.06] bg-white/[0.03]"
+              className="h-20 animate-pulse rounded-lg border border-white/[0.06] bg-white/[0.03]"
             />
           ))}
           <p className="text-xs text-zinc-500">Loading saved cases...</p>
         </div>
       ) : error ? (
-        <div className="rounded-xl border border-rose-300/20 bg-rose-500/10 p-3.5 text-sm leading-6 text-rose-100">
+        <div className="rounded-lg border border-rose-400/20 bg-rose-400/[0.08] p-3 text-[13px] leading-6 text-rose-100">
           <p className="font-semibold">Could not load saved cases</p>
           <p className="mt-1 text-xs text-rose-100/80">{error}</p>
         </div>
       ) : cases.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-white/10 bg-zinc-950/40 p-4 text-sm leading-6 text-zinc-500">
+        <p className="rounded-lg border border-dashed border-white/[0.08] p-3.5 text-[13px] leading-5 text-zinc-500">
           No saved investigations yet. Run a sample alert to create a checkpoint.
         </p>
       ) : (
-        <div className="max-h-[520px] space-y-2.5 overflow-y-auto pr-1">
+        <div className="max-h-[480px] space-y-2.5 overflow-y-auto pr-1">
           {cases.map((savedCase) => {
             const selected = selectedThreadId === savedCase.thread_id;
             const loadingCase = loadingThreadId === savedCase.thread_id;
@@ -97,16 +95,16 @@ export default function SavedCasesPanel({
                 onClick={() => onSelect(savedCase)}
                 disabled={disabled || loadingCase}
                 title={savedCase.thread_id}
-                className={`w-full rounded-xl border p-3.5 text-left transition focus:outline-none focus:ring-2 focus:ring-cyan-300/40 disabled:cursor-not-allowed disabled:opacity-60 ${
+                className={`w-full rounded-lg border p-3 text-left transition focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:cursor-not-allowed disabled:opacity-60 ${
                   savedCase.needs_approval
-                    ? "border-amber-300/35 bg-amber-400/[0.07] hover:border-amber-200/50"
+                    ? "border-amber-400/30 bg-amber-400/[0.06] hover:border-amber-300/50"
                     : selected
-                      ? "border-cyan-300/40 bg-cyan-400/[0.08]"
-                      : "border-white/[0.07] bg-[#0b0f16] hover:border-cyan-300/25 hover:bg-cyan-400/[0.04]"
+                      ? "border-cyan-400/35 bg-cyan-400/[0.07]"
+                      : "border-white/[0.07] bg-[#0d1117] hover:border-cyan-400/25"
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[11px] font-semibold text-zinc-200">
+                  <code className="rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-medium text-zinc-300">
                     {savedCase.thread_id.slice(0, 8)}
                   </code>
                   <span
@@ -115,7 +113,7 @@ export default function SavedCasesPanel({
                     {savedCase.status ?? "UNKNOWN"}
                   </span>
                 </div>
-                <p className="mt-2 truncate text-sm font-medium text-zinc-100">
+                <p className="mt-2 truncate text-[13px] font-medium text-zinc-100">
                   {formatLabel(savedCase)}
                 </p>
                 <p className="mt-1 text-xs text-zinc-400">
@@ -134,6 +132,6 @@ export default function SavedCasesPanel({
           })}
         </div>
       )}
-    </aside>
+    </section>
   );
 }
